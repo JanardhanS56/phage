@@ -88,5 +88,14 @@ describe('security/passcode', () => {
       headers: { Cookie: cookie },
     });
     expect(apiAllowed.status).toBe(200);
+
+    const statusRes = await fetch(`${baseUrl}/api/auth/status`, {
+      headers: { Cookie: cookie },
+    });
+    expect(await statusRes.json()).toEqual({ enabled: true, authenticated: true });
+
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST' });
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers.get('set-cookie')).toContain('Max-Age=0');
   });
 });
