@@ -571,3 +571,67 @@ select {
 .muted-list li + li {
   margin-top: 6px;
 }
+
+.report-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.run-bar-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.finding-title {
+  margin: 8px 0 4px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.finding-desc {
+  margin: 8px 0 12px;
+}
+
+.finding-label-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.input-sm {
+  width: auto;
+  min-width: 170px;
+  padding: 6px 10px;
+  font-size: 0.84rem;
+}
+
+.finding-note-input {
+  flex: 1 1 220px;
+}
+
+.screenshots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.shot-card {
+  margin: 0;
+  padding: 10px;
+  background: var(--yellow-soft);
+  border: var(--border);
+  border-radius: var(--radius);
+}
+
+.shot-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--border);
+  border-radius: 6px;
+}

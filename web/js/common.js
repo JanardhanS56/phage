@@ -59,6 +59,7 @@ export function mountHeader(activePage) {
       <nav class="nav" aria-label="Primary">
         <a class="nav-link" href="/" ${activePage === 'new' ? 'aria-current="page"' : ''}>New Run</a>
         <a class="nav-link" href="/history.html" ${activePage === 'history' ? 'aria-current="page"' : ''}>History</a>
+        <a class="nav-link" href="/ops.html" ${activePage === 'ops' ? 'aria-current="page"' : ''}>Ops</a>
         <button id="lock-btn" class="nav-link hidden" type="button">Lock</button>
       </nav>
     </header>

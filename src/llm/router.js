@@ -197,6 +197,8 @@ export async function complete(options) {
     promptVersion = '1',
     temperature: explicitTemp,
     tier: explicitTier = null,
+    forceTier = null,
+    noSkills = false,
     jsonMode = true,
     skipCache = false,
     db,
@@ -219,11 +221,11 @@ export async function complete(options) {
   const pool = customKeyPool || getKeyPool();
   const extraSecrets = pool.getAllKeyValues ? pool.getAllKeyValues() : [];
   const runId = run?.id ?? explicitRunId ?? null;
-  const baseTier = explicitTier || llmCfg.roles?.[role] || 'fast';
+  const baseTier = forceTier || explicitTier || llmCfg.roles?.[role] || 'fast';
   const temperature = explicitTemp ?? llmCfg.temperature?.[role] ?? 0;
   const faultRate = explicitFaultRate ?? cfg.llmFaultRate ?? 0;
 
-  const selectedSkills = resolveSkillsInput(skills, role);
+  const selectedSkills = noSkills ? [] : resolveSkillsInput(skills, role);
   const skillRefs = summarizeSkills(selectedSkills);
   const skillsBlock = formatSkillsForPrompt(selectedSkills);
   const effectiveSystem = [system, skillsBlock].filter(Boolean).join('\n\n');

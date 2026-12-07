@@ -39,6 +39,9 @@ export async function createExperiment(
   const res = await db.query(
     `INSERT INTO experiments (name, hypothesis, notes)
      VALUES ($1, $2, $3)
+     ON CONFLICT (name) DO UPDATE SET
+       hypothesis = COALESCE(EXCLUDED.hypothesis, experiments.hypothesis),
+       notes = COALESCE(EXCLUDED.notes, experiments.notes)
      RETURNING *`,
     [redactText(name), redactText(hypothesis), redactText(notes)],
   );
@@ -231,6 +234,22 @@ export async function insertTestCase(
   return firstRow(res);
 }
 
+export async function listTestCases(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM test_cases WHERE run_id = $1 ORDER BY created_at ASC, local_id ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function updateTestCaseSteps(id, steps, db = getPool()) {
+  const res = await db.query(
+    'UPDATE test_cases SET steps = $1::jsonb WHERE id = $2 RETURNING *',
+    [JSON.stringify(redact(steps ?? [])), id],
+  );
+  return firstRow(res);
+}
+
 export async function insertArtifact(
   { runId, kind, storage = 'local', path, bytes = null },
   db = getPool(),
@@ -333,6 +352,14 @@ export async function labelFinding(
      WHERE id = $3
      RETURNING *`,
     [humanLabel, redactText(humanNote), id],
+  );
+  return firstRow(res);
+}
+
+export async function updateFindingMatch(id, matchedBugId, db = getPool()) {
+  const res = await db.query(
+    'UPDATE findings SET matched_bug_id = $1 WHERE id = $2 RETURNING *',
+    [matchedBugId, id],
   );
   return firstRow(res);
 }
@@ -445,6 +472,47 @@ export async function listArtifacts(runId, db = getPool()) {
 
 export async function listSpecs(runId, db = getPool()) {
   const res = await db.query('SELECT * FROM specs WHERE run_id = $1', [runId]);
+  return res.rows;
+}
+
+export async function getFinding(id, db = getPool()) {
+  const res = await db.query('SELECT * FROM findings WHERE id = $1', [id]);
+  return firstRow(res);
+}
+
+export async function listFindings(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM findings WHERE run_id = $1 ORDER BY created_at ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listResultsForRun(runId, db = getPool()) {
+  const res = await db.query(
+    `SELECT tr.*, tc.local_id, tc.requirement_id, tc.title AS test_title, tc.category, tc.priority
+     FROM test_results tr
+     JOIN test_cases tc ON tc.id = tr.test_case_id
+     WHERE tc.run_id = $1
+     ORDER BY tr.created_at ASC, tr.attempt ASC`,
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listLlmCalls(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM llm_calls WHERE run_id = $1 ORDER BY created_at ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listSitePages(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM site_pages WHERE run_id = $1 ORDER BY depth ASC, url ASC',
+    [runId],
+  );
   return res.rows;
 }
 

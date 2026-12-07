@@ -7,18 +7,25 @@ import { getPool } from '../db/pool.js';
 import {
   createRun,
   getArtifact,
+  getFinding,
   getRun,
   getRunStats,
+  labelFinding,
   listArtifacts,
   listEvents,
   listRuns,
   listSpecs,
 } from '../db/repo.js';
+import { getRunDiagnostics } from '../ops/diagnostics.js';
+import { getOpsSummary, getPrometheusMetrics } from '../ops/metrics.js';
 import {
   getPendingAsk,
   submitUserAnswer,
   triggerTestAsk,
 } from '../orchestrator/run.js';
+import { assembleReportData } from '../report/build.js';
+import { renderHtmlReport } from '../report/templates/html.js';
+import { renderMarkdownReport } from '../report/templates/markdown.js';
 import { rateLimitRuns } from '../security/ratelimit.js';
 import { assertSafeNavigationChain, SsrfError } from '../security/ssrf.js';
 import { ingestAndSaveSpecs } from '../spec/ingest.js';
@@ -46,7 +53,9 @@ const CreateRunSchema = z.object({
   url: z
     .string()
     .trim()
+    .optional()
     .refine((val) => {
+      if (!val) return true;
       try {
         const u = new URL(val);
         return u.protocol === 'http:' || u.protocol === 'https:';
@@ -54,6 +63,7 @@ const CreateRunSchema = z.object({
         return false;
       }
     }, 'A valid http(s) URL is required'),
+  replayOf: z.string().uuid('replay_of must be a valid UUID').optional().nullable(),
   mode: z.enum(['full', 'explore_only', 'replay', 'exploratory_nospec']).optional(),
   notes: z.string().trim().max(2000).optional().default(''),
   specText: z.string().max(500_000).optional().default(''),
@@ -142,6 +152,7 @@ export function registerRoutes(app, deps = {}) {
 
       const rawInput = {
         url: body.url,
+        replayOf: body.replay_of ?? body.replayOf ?? null,
         mode: body.mode || undefined,
         notes: body.notes ?? '',
         specText: body.spec_text ?? body.specText ?? '',
@@ -177,9 +188,24 @@ export function registerRoutes(app, deps = {}) {
           error: 'authorization_confirmed is required before starting a run',
         });
       }
+      if (!data.url && !data.replayOf) {
+        return res.status(400).json({
+          error: 'A valid http(s) URL is required',
+        });
+      }
 
+      const db = getDb();
+      let sourceRun = null;
+      if (data.replayOf) {
+        sourceRun = await getRun(data.replayOf, db);
+        if (!sourceRun) {
+          return res.status(404).json({ error: 'Source run for replay_of not found' });
+        }
+      }
+
+      const targetUrl = data.url || sourceRun.url;
       try {
-        await assertTargetUrl(data.url, {
+        await assertTargetUrl(targetUrl, {
           allowPrivateTargets: cfg.allowPrivateTargets,
         });
       } catch (err) {
@@ -189,15 +215,28 @@ export function registerRoutes(app, deps = {}) {
         throw err;
       }
 
+      const qStatus = queueStatus();
+      const maxQueue = Number(deps.maxQueueSize ?? process.env.MAX_QUEUE_SIZE ?? 10);
+      if (
+        qStatus &&
+        qStatus.activeCount >= (qStatus.maxConcurrentRuns ?? 1) &&
+        qStatus.queuedCount >= maxQueue
+      ) {
+        return res.status(429).json({
+          error: `Run queue is full (${qStatus.activeCount} active, ${qStatus.queuedCount} queued; limit ${maxQueue}). Please wait for an active run to finish.`,
+          queue: qStatus,
+        });
+      }
+
       const files = Array.isArray(req.files) ? req.files : [];
       const hasSpec = Boolean(data.specText.trim()) || files.length > 0;
-      const mode = data.mode || (hasSpec ? 'full' : 'exploratory_nospec');
+      const mode = data.replayOf ? 'replay' : data.mode || (hasSpec ? 'full' : 'exploratory_nospec');
 
-      const db = getDb();
       const run = await createRun(
         {
-          url: data.url,
+          url: targetUrl,
           mode,
+          replayOf: data.replayOf || null,
           authorizationConfirmed: true,
           consentTraining: data.consentTraining,
           allowDestructive: data.allowDestructive,
@@ -210,10 +249,13 @@ export function registerRoutes(app, deps = {}) {
         db,
       );
 
-      const ingested = await ingestAndSaveSpecs(
-        { runId: run.id, mode, specText: data.specText, files },
-        { db, config: cfg, mock: deps.llmMock ?? cfg.llmMock },
-      );
+      const ingested =
+        mode === 'replay'
+          ? { savedSpecs: [], requirements: [] }
+          : await ingestAndSaveSpecs(
+              { runId: run.id, mode, specText: data.specText, files },
+              { db, config: cfg, mock: deps.llmMock ?? cfg.llmMock },
+            );
 
       const queue = enqueue(run.id, { db, config: cfg });
       return res.status(201).json({
@@ -361,6 +403,129 @@ export function registerRoutes(app, deps = {}) {
 
       res.setHeader('Content-Type', contentTypeForPath(targetPath));
       return res.sendFile(targetPath);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs/:id/report', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const db = getDb();
+      const run = await getRun(id, db);
+      if (!run) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+
+      const report = await assembleReportData(id, { db });
+      const format = String(req.query.format || '').toLowerCase();
+      if (format === 'md' || format === 'markdown') {
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-report-${id}.md"`);
+        return res.status(200).send(renderMarkdownReport(report));
+      }
+      if (format === 'html') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-report-${id}.html"`);
+        return res.status(200).send(renderHtmlReport(report));
+      }
+      if (format === 'json') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-report-${id}.json"`);
+        return res.status(200).send(JSON.stringify(report, null, 2));
+      }
+
+      return res.status(200).json(report);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  const LabelFindingSchema = z.object({
+    humanLabel: z.enum(['true_bug', 'false_positive', 'bad_test', 'duplicate']),
+    humanNote: z.string().max(2000).optional().nullable(),
+  });
+
+  app.patch('/api/findings/:id', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const body = req.body || {};
+      const parsed = LabelFindingSchema.safeParse({
+        humanLabel: body.humanLabel ?? body.human_label,
+        humanNote: body.humanNote ?? body.human_note ?? null,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0]?.message || 'Invalid finding label payload',
+        });
+      }
+
+      const db = getDb();
+      const existing = await getFinding(id, db);
+      if (!existing) {
+        return res.status(404).json({ error: 'Finding not found' });
+      }
+
+      const updated = await labelFinding(id, parsed.data, db);
+      return res.status(200).json({ finding: updated });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs/:id/diagnostics', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const diagnostics = await getRunDiagnostics(id, { db: getDb() });
+      if (!diagnostics) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+
+      const wantsDownload = req.query.download === '1' || req.query.download === 'true';
+      if (wantsDownload) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-diagnostics-${id}.json"`);
+        return res.status(200).send(JSON.stringify(diagnostics, null, 2));
+      }
+
+      return res.status(200).json(diagnostics);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/ops/summary', async (_req, res, next) => {
+    try {
+      const db = deps.db || (getCfg().databaseUrl ? getPool() : null);
+      const summary = await getOpsSummary({
+        db,
+        queueStatus,
+        ...(deps.keyPool ? { keyPool: deps.keyPool } : {}),
+        ...(deps.circuitBreakers ? { circuitBreakers: deps.circuitBreakers } : {}),
+      });
+      return res.status(200).json(summary);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/metrics', async (_req, res, next) => {
+    try {
+      const db = deps.db || (getCfg().databaseUrl ? getPool() : null);
+      const text = await getPrometheusMetrics({
+        db,
+        queueStatus,
+        ...(deps.keyPool ? { keyPool: deps.keyPool } : {}),
+        ...(deps.circuitBreakers ? { circuitBreakers: deps.circuitBreakers } : {}),
+      });
+      res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+      return res.status(200).send(text);
     } catch (err) {
       return next(err);
     }
