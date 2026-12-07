@@ -213,6 +213,19 @@ export function registerRoutes(app, deps = {}) {
         throw err;
       }
 
+      const qStatus = queueStatus();
+      const maxQueue = Number(deps.maxQueueSize ?? process.env.MAX_QUEUE_SIZE ?? 10);
+      if (
+        qStatus &&
+        qStatus.activeCount >= (qStatus.maxConcurrentRuns ?? 1) &&
+        qStatus.queuedCount >= maxQueue
+      ) {
+        return res.status(429).json({
+          error: `Run queue is full (${qStatus.activeCount} active, ${qStatus.queuedCount} queued; limit ${maxQueue}). Please wait for an active run to finish.`,
+          queue: qStatus,
+        });
+      }
+
       const files = Array.isArray(req.files) ? req.files : [];
       const hasSpec = Boolean(data.specText.trim()) || files.length > 0;
       const mode = data.replayOf ? 'replay' : data.mode || (hasSpec ? 'full' : 'exploratory_nospec');
