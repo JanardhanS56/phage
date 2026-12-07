@@ -122,6 +122,21 @@ describe('Phase 8 – Planner schema validation', () => {
     expect(valid.data.id).toBe('T1');
     expect(valid.data.steps[2].expected).toBe('/dashboard');
 
+    const coerced = validateTestCase({
+      id: 'T-coerce',
+      title: 'Coerces benign step shape quirks',
+      category: 'functional',
+      steps: [
+        { action: 'navigate', target: { by: 'url', value: 'https://example.test/' }, intent: 'Open home' },
+        { action: 'fill', target: { by: 'label', value: 'Query' }, expected: 'herbal', intent: 'Type query' },
+        { action: 'assert', kind: 'url', target: {}, expected: 'example.test', intent: 'Check URL' },
+      ],
+    });
+    expect(coerced.ok).toBe(true);
+    expect(coerced.data.steps[0].url).toBe('https://example.test/');
+    expect(coerced.data.steps[1].value).toBe('herbal');
+    expect(coerced.data.steps[2].target).toBeUndefined();
+
     expect(
       validateTestCase({
         id: 'BadRef',
