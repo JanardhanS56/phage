@@ -231,6 +231,22 @@ export async function insertTestCase(
   return firstRow(res);
 }
 
+export async function listTestCases(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM test_cases WHERE run_id = $1 ORDER BY created_at ASC, local_id ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function updateTestCaseSteps(id, steps, db = getPool()) {
+  const res = await db.query(
+    'UPDATE test_cases SET steps = $1::jsonb WHERE id = $2 RETURNING *',
+    [JSON.stringify(redact(steps ?? [])), id],
+  );
+  return firstRow(res);
+}
+
 export async function insertArtifact(
   { runId, kind, storage = 'local', path, bytes = null },
   db = getPool(),

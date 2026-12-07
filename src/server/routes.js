@@ -46,7 +46,9 @@ const CreateRunSchema = z.object({
   url: z
     .string()
     .trim()
+    .optional()
     .refine((val) => {
+      if (!val) return true;
       try {
         const u = new URL(val);
         return u.protocol === 'http:' || u.protocol === 'https:';
@@ -54,6 +56,7 @@ const CreateRunSchema = z.object({
         return false;
       }
     }, 'A valid http(s) URL is required'),
+  replayOf: z.string().uuid('replay_of must be a valid UUID').optional().nullable(),
   mode: z.enum(['full', 'explore_only', 'replay', 'exploratory_nospec']).optional(),
   notes: z.string().trim().max(2000).optional().default(''),
   specText: z.string().max(500_000).optional().default(''),
@@ -142,6 +145,7 @@ export function registerRoutes(app, deps = {}) {
 
       const rawInput = {
         url: body.url,
+        replayOf: body.replay_of ?? body.replayOf ?? null,
         mode: body.mode || undefined,
         notes: body.notes ?? '',
         specText: body.spec_text ?? body.specText ?? '',
@@ -177,9 +181,24 @@ export function registerRoutes(app, deps = {}) {
           error: 'authorization_confirmed is required before starting a run',
         });
       }
+      if (!data.url && !data.replayOf) {
+        return res.status(400).json({
+          error: 'A valid http(s) URL is required',
+        });
+      }
 
+      const db = getDb();
+      let sourceRun = null;
+      if (data.replayOf) {
+        sourceRun = await getRun(data.replayOf, db);
+        if (!sourceRun) {
+          return res.status(404).json({ error: 'Source run for replay_of not found' });
+        }
+      }
+
+      const targetUrl = data.url || sourceRun.url;
       try {
-        await assertTargetUrl(data.url, {
+        await assertTargetUrl(targetUrl, {
           allowPrivateTargets: cfg.allowPrivateTargets,
         });
       } catch (err) {
@@ -191,13 +210,13 @@ export function registerRoutes(app, deps = {}) {
 
       const files = Array.isArray(req.files) ? req.files : [];
       const hasSpec = Boolean(data.specText.trim()) || files.length > 0;
-      const mode = data.mode || (hasSpec ? 'full' : 'exploratory_nospec');
+      const mode = data.replayOf ? 'replay' : data.mode || (hasSpec ? 'full' : 'exploratory_nospec');
 
-      const db = getDb();
       const run = await createRun(
         {
-          url: data.url,
+          url: targetUrl,
           mode,
+          replayOf: data.replayOf || null,
           authorizationConfirmed: true,
           consentTraining: data.consentTraining,
           allowDestructive: data.allowDestructive,
@@ -210,10 +229,13 @@ export function registerRoutes(app, deps = {}) {
         db,
       );
 
-      const ingested = await ingestAndSaveSpecs(
-        { runId: run.id, mode, specText: data.specText, files },
-        { db, config: cfg, mock: deps.llmMock ?? cfg.llmMock },
-      );
+      const ingested =
+        mode === 'replay'
+          ? { savedSpecs: [], requirements: [] }
+          : await ingestAndSaveSpecs(
+              { runId: run.id, mode, specText: data.specText, files },
+              { db, config: cfg, mock: deps.llmMock ?? cfg.llmMock },
+            );
 
       const queue = enqueue(run.id, { db, config: cfg });
       return res.status(201).json({

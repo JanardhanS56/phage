@@ -1,5 +1,5 @@
 {
-  "target": { "role": "button", "name": "Sign in" },
+  "ref": "e1",
   "confidence": 0.9,
   "reason": "Matched primary submit button in fresh ARIA snapshot"
 }
