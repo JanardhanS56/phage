@@ -6,6 +6,7 @@ import { getPool } from '../db/pool.js';
 import { redact } from '../db/redact.js';
 import { getRun, insertArtifact, updateRun } from '../db/repo.js';
 import { logger } from '../logger.js';
+import { assertSafeTargetUrl } from '../security/ssrf.js';
 import { emit } from './events.js';
 import { STATES, transition } from './states.js';
 
@@ -184,6 +185,10 @@ export async function submitUserAnswer(runId, answers, { db = getPool() } = {}) 
 
 async function defaultInspectPage({ url, runId, config, signal }) {
   throwIfAborted(signal);
+  await assertSafeTargetUrl(url, {
+    allowPrivateTargets: config.allowPrivateTargets,
+  });
+
   const browser = await chromium.launch({ headless: config.headless });
   try {
     const context = await browser.newContext({
@@ -191,11 +196,30 @@ async function defaultInspectPage({ url, runId, config, signal }) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
+
+    await page.route('**/*', async (route) => {
+      const req = route.request();
+      if (req.isNavigationRequest() || req.resourceType() === 'document') {
+        try {
+          await assertSafeTargetUrl(req.url(), {
+            allowPrivateTargets: config.allowPrivateTargets,
+          });
+        } catch {
+          await route.abort('blockedbyclient');
+          return;
+        }
+      }
+      await route.continue();
+    });
+
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
     throwIfAborted(signal);
 
-    const title = await page.title();
     const finalUrl = page.url();
+    await assertSafeTargetUrl(finalUrl, {
+      allowPrivateTargets: config.allowPrivateTargets,
+    });
+    const title = await page.title();
     const snapshotRaw = await page.locator('body').ariaSnapshot().catch(() => '');
     const snapshotExcerpt = String(snapshotRaw || '').slice(0, 2000);
 

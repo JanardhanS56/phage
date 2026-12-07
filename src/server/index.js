@@ -6,6 +6,10 @@ import { getConfig, safeConfigSummary } from '../config.js';
 import { closePool } from '../db/pool.js';
 import { redact } from '../db/redact.js';
 import { logger, setRedactor } from '../logger.js';
+import {
+  createPasscodeMiddleware,
+  registerAuthRoutes,
+} from '../security/passcode.js';
 import { registerRoutes } from './routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +24,7 @@ setRedactor(redact);
 export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -40,6 +45,10 @@ export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
       timestamp: new Date().toISOString(),
     });
   });
+
+  const getCfg = () => routeDeps?.config || getConfig();
+  registerAuthRoutes(app, { getCfg });
+  app.use(createPasscodeMiddleware({ getCfg }));
 
   registerRoutes(app, routeDeps);
   app.use(express.static(webDir));

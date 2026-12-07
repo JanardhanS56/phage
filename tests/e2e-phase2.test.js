@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetEventState } from '../src/orchestrator/events.js';
 import { resetRunState } from '../src/orchestrator/run.js';
+import { resetRateLimiters } from '../src/security/ratelimit.js';
 import { createApp } from '../src/server/index.js';
 import { createRunQueue } from '../src/server/queue.js';
 import { resetSseState } from '../src/server/sse.js';
@@ -121,6 +122,7 @@ describe('Phase 2 UI & server end-to-end', () => {
   const cleanups = [];
 
   afterEach(async () => {
+    resetRateLimiters();
     resetRunState();
     resetEventState();
     resetSseState();
@@ -144,7 +146,7 @@ describe('Phase 2 UI & server end-to-end', () => {
     const app = createApp({
       routeDeps: {
         db,
-        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, headless: true, viewportWidth: 1366, viewportHeight: 768, askUserTimeoutMs: 10000 },
+        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, headless: true, viewportWidth: 1366, viewportHeight: 768, askUserTimeoutMs: 10000, allowPrivateTargets: true, accessPasscode: '', rateLimitRunsPerHour: 10 },
         enqueue: queue.enqueueRun,
         cancel: queue.cancelRun,
         queueStatus: queue.getQueueStatus,

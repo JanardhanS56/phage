@@ -20,6 +20,8 @@ import {
   submitUserAnswer,
   triggerTestAsk,
 } from '../orchestrator/run.js';
+import { rateLimitRuns } from '../security/ratelimit.js';
+import { assertSafeNavigationChain, SsrfError } from '../security/ssrf.js';
 import { cancelRun, enqueueRun, getQueueStatus } from './queue.js';
 import { handleSse, UUID_RE } from './sse.js';
 
@@ -129,6 +131,8 @@ async function restorePendingAskFromDb(run, db) {
  *   enqueue?: (runId: string, opts?: unknown) => unknown,
  *   cancel?: (runId: string, opts?: unknown) => Promise<unknown>,
  *   queueStatus?: () => unknown,
+ *   assertTargetUrl?: (url: string, opts?: unknown) => Promise<unknown>,
+ *   runRateLimiter?: import('express').RequestHandler,
  * }} [deps]
  */
 export function registerRoutes(app, deps = {}) {
@@ -137,8 +141,10 @@ export function registerRoutes(app, deps = {}) {
   const enqueue = deps.enqueue || enqueueRun;
   const cancel = deps.cancel || cancelRun;
   const queueStatus = deps.queueStatus || getQueueStatus;
+  const assertTargetUrl = deps.assertTargetUrl || assertSafeNavigationChain;
+  const runLimiter = deps.runRateLimiter || rateLimitRuns;
 
-  app.post('/api/runs', maybeMultipart, async (req, res, next) => {
+  app.post('/api/runs', runLimiter, maybeMultipart, async (req, res, next) => {
     try {
       const body = req.body || {};
       const cfg = getCfg();
@@ -179,6 +185,17 @@ export function registerRoutes(app, deps = {}) {
         return res.status(400).json({
           error: 'authorization_confirmed is required before starting a run',
         });
+      }
+
+      try {
+        await assertTargetUrl(data.url, {
+          allowPrivateTargets: cfg.allowPrivateTargets,
+        });
+      } catch (err) {
+        if (err instanceof SsrfError || err?.name === 'SsrfError') {
+          return res.status(err.statusCode || 400).json({ error: err.message });
+        }
+        throw err;
       }
 
       const files = Array.isArray(req.files) ? req.files : [];

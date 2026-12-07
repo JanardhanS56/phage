@@ -1,0 +1,12 @@
+node_modules
+.git
+.github
+.env
+.env.*
+!.env.example
+data
+reports
+tests
+docs
+*.log
+.DS_Store

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phage — Unlock</title>
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span id="login-logo"></span>
+        <div>
+          <div class="brand-title">PHAGE</div>
+          <div class="brand-sub">AI QA ENGINEER</div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-shell">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Access Passcode</h1>
+          <p class="page-lead">Enter the access passcode to open Phage.</p>
+        </div>
+      </div>
+
+      <div id="login-error" class="banner hidden" role="alert"></div>
+
+      <form id="login-form" class="card" novalidate>
+        <div class="field">
+          <label class="label" for="passcode">Passcode</label>
+          <input
+            class="input"
+            id="passcode"
+            name="passcode"
+            type="password"
+            required
+            autocomplete="current-password"
+            placeholder="Enter passcode"
+          />
+        </div>
+        <button id="login-btn" class="btn" type="submit">Unlock Phage</button>
+      </form>
+    </main>
+
+    <script type="module" src="/js/login.js"></script>
+  </body>
+</html>
