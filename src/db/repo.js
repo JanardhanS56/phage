@@ -429,3 +429,51 @@ export async function setLlmCache(hash, response, db = getPool()) {
   );
   return firstRow(res);
 }
+
+export async function getArtifact(id, db = getPool()) {
+  const res = await db.query('SELECT * FROM artifacts WHERE id = $1', [id]);
+  return firstRow(res);
+}
+
+export async function listArtifacts(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM artifacts WHERE run_id = $1 ORDER BY created_at ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listSpecs(runId, db = getPool()) {
+  const res = await db.query('SELECT * FROM specs WHERE run_id = $1', [runId]);
+  return res.rows;
+}
+
+export async function getMaxEventSeq(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT COALESCE(MAX(seq), 0)::int AS max_seq FROM agent_events WHERE run_id = $1',
+    [runId],
+  );
+  return res.rows[0]?.max_seq ?? 0;
+}
+
+export async function getRunStats(runId, db = getPool()) {
+  const res = await db.query(
+    `SELECT
+       (SELECT COUNT(*)::int FROM agent_events WHERE run_id = $1) AS events,
+       (SELECT COUNT(*)::int FROM findings WHERE run_id = $1) AS findings,
+       (SELECT COUNT(*)::int FROM test_cases WHERE run_id = $1) AS test_cases,
+       (SELECT COUNT(*)::int FROM llm_calls WHERE run_id = $1) AS llm_calls,
+       (SELECT COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0)::int
+        FROM llm_calls WHERE run_id = $1) AS tokens`,
+    [runId],
+  );
+  return (
+    res.rows[0] || {
+      events: 0,
+      findings: 0,
+      test_cases: 0,
+      llm_calls: 0,
+      tokens: 0,
+    }
+  );
+}
