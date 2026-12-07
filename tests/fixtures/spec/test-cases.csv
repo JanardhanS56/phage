@@ -1,0 +1,4 @@
+ID,Section,Title,Steps,Expected
+TC-1,Auth,Valid login,"Enter valid email and password, click Sign in",User is redirected to /dashboard
+TC-2,Cart,Apply promo code,"Add item to cart, enter SAVE10, click Apply",Discount of 10% is applied to total
+TC-3,Cart,Remove item,"Click Remove on cart item and confirm",Item disappears and subtotal updates to 0
