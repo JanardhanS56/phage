@@ -146,7 +146,7 @@ describe('Phase 2 UI & server end-to-end', () => {
     const app = createApp({
       routeDeps: {
         db,
-        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, headless: true, viewportWidth: 1366, viewportHeight: 768, askUserTimeoutMs: 10000, allowPrivateTargets: true, accessPasscode: '', rateLimitRunsPerHour: 10 },
+        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, headless: true, viewportWidth: 1366, viewportHeight: 768, askUserTimeoutMs: 10000, allowPrivateTargets: true, accessPasscode: '', rateLimitRunsPerHour: 10, llmMock: true },
         enqueue: queue.enqueueRun,
         cancel: queue.cancelRun,
         queueStatus: queue.getQueueStatus,

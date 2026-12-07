@@ -59,3 +59,9 @@ Agent: append one entry per completed phase.
 - How to run: `npm test` (14 files, 52 tests passing, including CI mode `DATABASE_URL=' ' LLM_MOCK='1' npm test`).
 - New dependencies: None (uses existing `playwright`, `@axe-core/playwright`, and `zod`).
 - Known gaps: Orchestrator (`src/orchestrator/run.js`) still runs the Phase 2 placeholder inspection until Phases 7–9 wire in Explorer, Planner, and Executor.
+
+## Phase 6 – Spec ingestion (core formats) (2026-12-07)
+- Done: Implemented deterministic structured parsers (`src/spec/parsers/gherkin.js`, `user-stories.js`, `markdown.js`, `text.js`), `src/spec/normalize.js` (`chunkSpecText`, `finalizeRequirements` producing `R1..Rn` with `source` and `confidence`, and LLM extraction via `spec_normalizer` + `prompts/spec_normalizer.md` for unstructured prose), and `src/spec/ingest.js` (`ingest`, `ingestAndSaveSpecs`, `exploratory_nospec` fallback when no spec is supplied). Wired `ingestAndSaveSpecs` into `POST /api/runs` (`src/server/routes.js`) to store normalized `requirements` in `specs` and emit `SPEC_INGESTED` events. Aligned `tests/fixtures/llm/spec_normalizer.json`, added fixtures in `tests/fixtures/spec/`, and added 3 test suites in `tests/spec.test.js`.
+- How to run: `npm test` (15 files, 55 tests passing, including CI mode `DATABASE_URL=' ' LLM_MOCK='1' npm test`).
+- New dependencies: None.
+- Known gaps: Phase 13 extra formats (`.pdf`, `.docx`, OpenAPI `.json/.yaml`, `.csv/.xlsx`, mockup images) are not implemented yet.
