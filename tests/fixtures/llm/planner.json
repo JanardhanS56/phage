@@ -1,0 +1,32 @@
+{
+  "testCases": [
+    {
+      "localId": "TC-1",
+      "requirementId": "REQ-1",
+      "title": "Sign in with valid credentials",
+      "category": "auth",
+      "priority": "high",
+      "steps": [
+        {
+          "action": "fill",
+          "target": { "role": "textbox", "name": "Email" },
+          "value": "{{cred.user.username}}"
+        },
+        {
+          "action": "fill",
+          "target": { "role": "textbox", "name": "Password" },
+          "value": "{{cred.user.password}}"
+        },
+        {
+          "action": "click",
+          "target": { "role": "button", "name": "Sign in" }
+        },
+        {
+          "action": "assert",
+          "kind": "url_not_contains",
+          "value": "/login"
+        }
+      ]
+    }
+  ]
+}

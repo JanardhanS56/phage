@@ -1,0 +1,6 @@
+{
+  "hasIssue": false,
+  "severity": "info",
+  "summary": "Layout renders without overlapping controls or clipped text.",
+  "confidence": 0.9
+}
