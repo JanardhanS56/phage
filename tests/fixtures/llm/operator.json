@@ -1,6 +1,8 @@
 {
-  "action": "click",
-  "target": { "role": "link", "name": "Dashboard" },
-  "reason": "Open main dashboard view",
-  "done": false
+  "intent": "Finish operator goal on current page",
+  "action": {
+    "action": "finish",
+    "status": "pass",
+    "summary": "Goal completed in mock mode."
+  }
 }

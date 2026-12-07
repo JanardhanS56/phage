@@ -35,6 +35,7 @@
   },
   "roles": {
     "spec_normalizer": "fast",
+    "explorer": "fast",
     "healer": "fast",
     "operator": "fast",
     "planner": "smart",
