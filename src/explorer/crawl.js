@@ -1,3 +1,380 @@
-export function crawlSite(_context, _startUrl, _options) {
-  throw new Error('not implemented');
+import { createRoleContext } from '../browser/session.js';
+import { attachDetectors, collectFindings } from '../browser/detectors.js';
+import { checkOrigin, createRunGuards, isDestructiveAction } from '../browser/guards.js';
+import { captureSnapshot } from '../browser/snapshot.js';
+import { createVault } from '../browser/vault.js';
+import { getConfig } from '../config.js';
+import { redact } from '../db/redact.js';
+import { insertFinding, upsertSitePage } from '../db/repo.js';
+import { getRunVault, registerRunVault } from '../orchestrator/ask.js';
+import { emit } from '../orchestrator/events.js';
+import { authenticateRole } from './auth.js';
+import { detectLoginWall } from './login-detect.js';
+
+function normalizeUrl(rawUrl, currentUrl, baseOrigin) {
+  try {
+    const u = new URL(String(rawUrl || ''), currentUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (u.origin !== baseOrigin) return null;
+    u.hash = '';
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function extractDomMetadata(page, baseOrigin) {
+  const currentUrl = page.url();
+  const raw = await page
+    .evaluate(() => {
+      const forms = [...document.querySelectorAll('form')].map((form) => ({
+        id: form.id || null,
+        name: form.getAttribute('name') || null,
+        action: form.getAttribute('action') || '',
+        method: (form.getAttribute('method') || 'get').toLowerCase(),
+        fields: [...form.querySelectorAll('input, select, textarea')].map((el) => {
+          const id = el.id;
+          const explicitLabel = id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
+          const wrapLabel = el.closest('label');
+          const label =
+            el.getAttribute('aria-label') ||
+            explicitLabel?.textContent?.trim() ||
+            wrapLabel?.textContent?.trim() ||
+            '';
+          return {
+            tag: el.tagName.toLowerCase(),
+            name: el.getAttribute('name') || null,
+            type: (el.getAttribute('type') || el.tagName.toLowerCase()).toLowerCase(),
+            label: label.slice(0, 80),
+            placeholder: el.getAttribute('placeholder') || null,
+            required: el.hasAttribute('required'),
+          };
+        }),
+      }));
+
+      const hrefs = [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') || '');
+      const buttons = [...document.querySelectorAll('button, [role="tab"]')].map((b) => ({
+        text: (b.innerText || b.getAttribute('aria-label') || '').trim(),
+        role: b.getAttribute('role') || 'button',
+        type: b.getAttribute('type') || 'button',
+      }));
+      return { forms, hrefs, buttons };
+    })
+    .catch(() => ({ forms: [], hrefs: [], buttons: [] }));
+
+  const links = [];
+  const seen = new Set();
+  for (const href of raw.hrefs) {
+    if (!href || href.startsWith('#') || /^(mailto|tel|javascript|data):/i.test(href.trim())) {
+      continue;
+    }
+    const norm = normalizeUrl(href, currentUrl, baseOrigin);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      links.push(norm);
+    }
+  }
+
+  return {
+    forms: raw.forms,
+    links,
+    buttons: raw.buttons,
+  };
+}
+
+function summarizeAriaText(snapshot) {
+  const lines = (snapshot?.refs || []).slice(0, 100).map(
+    (r) => `- ${r.role}${r.name ? ` "${r.name}"` : ''}${r.inputType ? ` [${r.inputType}]` : ''}`,
+  );
+  return lines.join('\n');
+}
+
+function dedupeFindings(items) {
+  const seen = new Set();
+  const out = [];
+  for (const f of items) {
+    const k = `${f.detector}|${f.title}|${f.pageUrl || ''}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(f);
+  }
+  return out;
+}
+
+/**
+ * BFS same-origin website crawl respecting MAX_PAGES_PER_RUN and safety guards.
+ * Runs passive detectors per page, detects login walls + authenticates via ask_user/vault,
+ * persists site_pages/findings, and emits page_visited + form_discovered events.
+ */
+export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
+  const cfg = options.config || getConfig();
+  const baseOrigin = options.baseOrigin || new URL(startUrl).origin;
+  const maxPages = options.maxPages ?? cfg.maxPagesPerRun;
+  const runId = options.runId || null;
+  const db = options.db || null;
+  const signal = options.signal || null;
+
+  const vault =
+    options.vault ||
+    (runId ? getRunVault(runId) || registerRunVault(runId) : createVault());
+
+  const guards =
+    options.guards ||
+    createRunGuards({
+      baseOrigin,
+      maxPages,
+      actionDelayMs: options.actionDelayMs ?? cfg.actionDelayMs,
+      allowDestructive: options.allowDestructive ?? false,
+    });
+
+  let roleCtx;
+  let ownsRoleCtx = false;
+  if (typeof contextOrBrowser?.newPage === 'function' && !contextOrBrowser?.contexts) {
+    roleCtx = contextOrBrowser;
+  } else {
+    roleCtx = await createRoleContext(contextOrBrowser, options.authRole || 'user', {
+      allowPrivateTargets: options.allowPrivateTargets ?? cfg.allowPrivateTargets,
+      config: cfg,
+    });
+    ownsRoleCtx = true;
+  }
+
+  const page = await roleCtx.newPage();
+  let lastMainStatus = null;
+  page.on('response', (res) => {
+    try {
+      const req = res.request();
+      if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+        lastMainStatus = res.status();
+      }
+    } catch {
+      // ignore detached frame
+    }
+  });
+  attachDetectors(page, { baseOrigin });
+
+  const startNorm = normalizeUrl(startUrl, startUrl, baseOrigin) || startUrl;
+  const queue = [{ url: startNorm, depth: 0 }];
+  const queued = new Set([startNorm]);
+  const visited = new Set();
+  const pages = [];
+  const allFindings = [];
+  const loginWalls = [];
+  const authenticatedRoles = new Set();
+  const authRole = options.authRole || 'user';
+  let authAttempted = false;
+
+  try {
+    while (queue.length > 0 && visited.size < maxPages) {
+      if (signal?.aborted) break;
+
+      const item = queue.shift();
+      const targetNorm = normalizeUrl(item.url, startNorm, baseOrigin);
+      if (!targetNorm || visited.has(targetNorm)) continue;
+
+      guards.recordPageVisit(targetNorm);
+      visited.add(targetNorm);
+      lastMainStatus = null;
+
+      let response = null;
+      try {
+        response = await page.goto(targetNorm, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+        await page.waitForLoadState('load', { timeout: 1000 }).catch(() => {});
+      } catch {
+        continue;
+      }
+
+      let finalUrl = page.url();
+      if (!checkOrigin(finalUrl, baseOrigin).allowed) continue;
+
+      let snapshot = await captureSnapshot(page);
+      let meta = await extractDomMetadata(page, baseOrigin);
+      const statusCode = response?.status?.() ?? lastMainStatus;
+
+      let loginCheck = await detectLoginWall(page, {
+        response,
+        statusCode,
+        snapshot,
+        requestedUrl: targetNorm,
+      });
+
+      if (loginCheck.isLoginWall) {
+        loginWalls.push({ requestedUrl: targetNorm, url: finalUrl, ...loginCheck });
+
+        const canAuth =
+          options.autoAuth !== false &&
+          !authAttempted &&
+          !authenticatedRoles.has(authRole) &&
+          (options.onLoginWall || options.askUserFn || runId);
+
+        if (canAuth) {
+          authAttempted = true;
+          const authRes = options.onLoginWall
+            ? await options.onLoginWall({
+                url: finalUrl,
+                requestedUrl: targetNorm,
+                loginCheck,
+                page,
+                snapshot,
+              })
+            : await authenticateRole({
+                runId,
+                page,
+                roleContext: roleCtx,
+                role: authRole,
+                vault,
+                guards,
+                askUserFn: options.askUserFn,
+                db,
+                llmOptions: options.llmOptions,
+                signal,
+              });
+
+          if (authRes?.authenticated) {
+            authenticatedRoles.add(authRole);
+            const postAuthUrl = normalizeUrl(page.url(), baseOrigin, baseOrigin);
+            if (postAuthUrl && postAuthUrl !== targetNorm) {
+              visited.add(normalizeUrl(finalUrl, baseOrigin, baseOrigin) || finalUrl);
+              // Re-visit originally requested protected URL if login redirected elsewhere
+              if (!queued.has(targetNorm) || postAuthUrl !== targetNorm) {
+                visited.delete(targetNorm);
+                queue.unshift({ url: targetNorm, depth: item.depth });
+              }
+            }
+            finalUrl = page.url();
+            snapshot = await captureSnapshot(page);
+            meta = await extractDomMetadata(page, baseOrigin);
+            loginCheck = await detectLoginWall(page, { snapshot, requestedUrl: finalUrl });
+          }
+        }
+      }
+
+      const pageFindings = await collectFindings(page, options.detectorOptions);
+      allFindings.push(...pageFindings);
+
+      const finalNorm = normalizeUrl(finalUrl, finalUrl, baseOrigin);
+      if (finalNorm) visited.add(finalNorm);
+
+      const pageRecord = {
+        url: finalUrl,
+        title: snapshot.title,
+        depth: item.depth,
+        requiresAuth: loginCheck.isLoginWall,
+        ariaSnapshot: summarizeAriaText(snapshot),
+        snapshot,
+        forms: meta.forms,
+        links: meta.links,
+        buttons: meta.buttons,
+      };
+      pages.push(pageRecord);
+
+      if (db && runId) {
+        await upsertSitePage(
+          {
+            runId,
+            url: finalUrl,
+            title: snapshot.title,
+            depth: item.depth,
+            requiresAuth: loginCheck.isLoginWall,
+            ariaSnapshot: pageRecord.ariaSnapshot,
+            forms: meta.forms,
+          },
+          db,
+        );
+
+        await emit(
+          runId,
+          {
+            type: 'observation',
+            role: 'explorer',
+            payload: redact(
+              {
+                kind: 'page_visited',
+                url: finalUrl,
+                title: snapshot.title,
+                depth: item.depth,
+                refsCount: snapshot.refs.length,
+                formsCount: meta.forms.length,
+                linksCount: meta.links.length,
+                requiresAuth: loginCheck.isLoginWall,
+              },
+              vault.listValues(),
+            ),
+          },
+          { db },
+        );
+
+        for (const form of meta.forms) {
+          await emit(
+            runId,
+            {
+              type: 'observation',
+              role: 'explorer',
+              payload: redact({ kind: 'form_discovered', url: finalUrl, form }, vault.listValues()),
+            },
+            { db },
+          );
+        }
+
+        if (options.persistFindings !== false) {
+          for (const f of pageFindings) {
+            await insertFinding({ runId, ...f }, db);
+          }
+        }
+      }
+
+      // Enqueue same-origin links
+      for (const link of meta.links) {
+        if (!visited.has(link) && !queued.has(link) && queue.length + visited.size < maxPages * 2) {
+          queued.add(link);
+          queue.push({ url: link, depth: item.depth + 1 });
+        }
+      }
+
+      // Bounded SPA route discovery via safe nav/tab buttons
+      if (options.exploreSpaButtons !== false && visited.size + queue.length < maxPages) {
+        const spaCandidates = meta.buttons
+          .filter(
+            (b) =>
+              b.text &&
+              b.type !== 'submit' &&
+              !isDestructiveAction(b.text) &&
+              (b.role === 'tab' || /\b(tab|view|section|users|settings|dashboard|profile|orders)\b/i.test(b.text)),
+          )
+          .slice(0, 3);
+
+        for (const btn of spaCandidates) {
+          if (signal?.aborted) break;
+          const beforeSpa = page.url();
+          try {
+            await page.getByRole(btn.role === 'tab' ? 'tab' : 'button', { name: btn.text, exact: true }).first().click({ timeout: 1500 });
+            await page.waitForTimeout(80);
+            const afterSpa = normalizeUrl(page.url(), baseOrigin, baseOrigin);
+            if (afterSpa && afterSpa !== normalizeUrl(beforeSpa, baseOrigin, baseOrigin)) {
+              if (!visited.has(afterSpa) && !queued.has(afterSpa)) {
+                queued.add(afterSpa);
+                queue.push({ url: afterSpa, depth: item.depth + 1 });
+              }
+              await page.goto(finalUrl, { waitUntil: 'domcontentloaded', timeout: 5000 }).catch(() => {});
+            }
+          } catch {
+            // Ignore non-navigable SPA buttons
+          }
+        }
+      }
+    }
+  } finally {
+    await page.close().catch(() => {});
+    if (ownsRoleCtx) {
+      await roleCtx.close().catch(() => {});
+    }
+  }
+
+  return {
+    pages,
+    findings: dedupeFindings(allFindings),
+    loginWalls,
+    authenticatedRoles: [...authenticatedRoles],
+    stats: guards.getStats(),
+  };
 }

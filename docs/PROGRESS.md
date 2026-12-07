@@ -65,3 +65,9 @@ Agent: append one entry per completed phase.
 - How to run: `npm test` (15 files, 55 tests passing, including CI mode `DATABASE_URL=' ' LLM_MOCK='1' npm test`).
 - New dependencies: None.
 - Known gaps: Phase 13 extra formats (`.pdf`, `.docx`, OpenAPI `.json/.yaml`, `.csv/.xlsx`, mockup images) are not implemented yet.
+
+## Phase 7 – Explorer, auth and ask_user (2026-12-07)
+- Done: Extracted `src/orchestrator/ask.js` (`askUser`, `triggerTestAsk`, `submitUserAnswer`, `getPendingAsk`, `registerRunVault`/`clearRunVault`) so `kind: "credentials"` answers go strictly into the run's in-memory vault and are redacted from events/logs; implemented `src/explorer/login-detect.js` (password field, login URL/redirect, `401`/`403`, sign-up, and forgot-password detection), `src/explorer/auth.js` (`authenticateRole` using `login-flow` skill + bounded operator loop with fast→smart escalation and max 2 credential attempts), `src/explorer/crawl.js` (`crawlSite` BFS same-origin crawl respecting `MAX_PAGES_PER_RUN` and guards, SPA `pushState` tab discovery, per-page passive detectors, `site_pages`/`findings` persistence, and `page_visited`/`form_discovered` events), and `src/explorer/sitemap.js` (`buildSiteMap` with one fast-tier `explorer` LLM summary). Added `"explorer": "fast"` to `config/llm.json`, `tests/fixtures/llm/explorer.json`, aligned `tests/fixtures/llm/operator.json`, and added 3 acceptance tests in `tests/explorer.test.js` proving post-login crawl, passive findings, and zero password leakage across events/logs/DB/`llm_calls`.
+- How to run: `npm test` (16 files, 58 tests passing, including CI mode `DATABASE_URL=' ' LLM_MOCK='1' npm test`).
+- New dependencies: None.
+- Known gaps: Live crawl verification against external benchmark targets (`https://satvam.vercel.app/` and `https://train-resque.vercel.app`) and full orchestrator pipeline wiring are deferred to Phases 8–12.

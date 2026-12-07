@@ -1,0 +1,9 @@
+{
+  "summary": "Multi-page web application with public landing page, protected dashboard area behind login, and user management forms.",
+  "keyFlows": [
+    "Public navigation and contact/signup flow",
+    "User authentication via login form",
+    "Protected dashboard and settings management"
+  ],
+  "authAreas": ["/login", "/admin"]
+}
