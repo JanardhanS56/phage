@@ -3,19 +3,33 @@ import helmet from 'helmet';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConfig, safeConfigSummary } from '../config.js';
-import { logger } from '../logger.js';
+import { closePool } from '../db/pool.js';
+import { redact } from '../db/redact.js';
+import { logger, setRedactor } from '../logger.js';
+import { registerRoutes } from './routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, '../../web');
 
+setRedactor(redact);
+
 /**
  * Create the Express application.
- * @param {{ webDir?: string }} [options]
+ * @param {{ webDir?: string, routeDeps?: Parameters<typeof registerRoutes>[1] }} [options]
  */
-export function createApp({ webDir = WEB_DIR } = {}) {
+export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'upgrade-insecure-requests': null,
+        },
+      },
+    }),
+  );
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/healthz', (_req, res) => {
@@ -27,7 +41,16 @@ export function createApp({ webDir = WEB_DIR } = {}) {
     });
   });
 
+  registerRoutes(app, routeDeps);
   app.use(express.static(webDir));
+
+  app.use((err, _req, res, _next) => {
+    if (err?.name === 'MulterError') {
+      return res.status(400).json({ error: err.message });
+    }
+    logger.error('Unhandled request error', { error: err });
+    return res.status(500).json({ error: 'Internal server error' });
+  });
 
   return app;
 }
@@ -54,8 +77,9 @@ export function startServer(config = getConfig()) {
     }, 5000);
     forceTimer.unref();
 
-    server.close((err) => {
+    server.close(async (err) => {
       clearTimeout(forceTimer);
+      await closePool().catch(() => {});
       if (err) {
         logger.error('Error during server close', { error: err });
         process.exit(1);

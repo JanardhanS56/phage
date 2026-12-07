@@ -1,3 +1,369 @@
-export function registerRoutes(_app) {
-  throw new Error('not implemented');
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import multer from 'multer';
+import { z } from 'zod';
+import { getConfig } from '../config.js';
+import { getPool } from '../db/pool.js';
+import {
+  createRun,
+  getArtifact,
+  getRun,
+  getRunStats,
+  insertSpec,
+  listArtifacts,
+  listEvents,
+  listRuns,
+  listSpecs,
+} from '../db/repo.js';
+import {
+  getPendingAsk,
+  submitUserAnswer,
+  triggerTestAsk,
+} from '../orchestrator/run.js';
+import { cancelRun, enqueueRun, getQueueStatus } from './queue.js';
+import { handleSse, UUID_RE } from './sse.js';
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 2 * 1024 * 1024,
+    files: 10,
+  },
+});
+
+function parseBoolField(value, defaultValue = false) {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  const s = String(value).trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(s)) return true;
+  if (['false', '0', 'no', 'off'].includes(s)) return false;
+  return defaultValue;
+}
+
+const CreateRunSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .refine((val) => {
+      try {
+        const u = new URL(val);
+        return u.protocol === 'http:' || u.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }, 'A valid http(s) URL is required'),
+  mode: z.enum(['full', 'explore_only', 'replay', 'exploratory_nospec']).optional(),
+  notes: z.string().trim().max(2000).optional().default(''),
+  specText: z.string().max(500_000).optional().default(''),
+  maxPages: z.coerce.number().int().min(1).max(200).optional(),
+  authorizationConfirmed: z.boolean(),
+  consentTraining: z.boolean().default(false),
+  allowDestructive: z.boolean().default(false),
+  testAskUser: z.boolean().default(false),
+});
+
+function detectSpecFormat(filename = '') {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.md' || ext === '.markdown') return 'md';
+  if (ext === '.feature') return 'gherkin';
+  if (ext === '.json' || ext === '.yaml' || ext === '.yml') return 'openapi';
+  if (ext === '.csv') return 'csv';
+  return 'txt';
+}
+
+function contentTypeForPath(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.json') return 'application/json; charset=utf-8';
+  if (ext === '.md') return 'text/markdown; charset=utf-8';
+  if (ext === '.html') return 'text/html; charset=utf-8';
+  return 'application/octet-stream';
+}
+
+function maybeMultipart(req, res, next) {
+  if (req.is('multipart/form-data')) {
+    return upload.array('specFiles', 10)(req, res, next);
+  }
+  return next();
+}
+
+function validateUuidParam(req, res) {
+  const id = req.params?.id;
+  if (!id || !UUID_RE.test(id)) {
+    res.status(400).json({ error: 'Invalid UUID parameter' });
+    return null;
+  }
+  return id;
+}
+
+async function restorePendingAskFromDb(run, db) {
+  const live = getPendingAsk(run.id);
+  if (live) return live;
+  if (run.status !== 'waiting_user') return null;
+
+  const events = await listEvents(run.id, { sinceSeq: 0 }, db);
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const evt = events[i];
+    if (evt.type === 'status' && evt.payload?.state === 'ANSWERED') {
+      return null;
+    }
+    if (evt.type === 'ask_user') {
+      return {
+        kind: evt.payload?.kind || 'info',
+        role: evt.role || 'orchestrator',
+        question: evt.payload?.question || 'User input requested',
+        fields: Array.isArray(evt.payload?.fields) ? evt.payload.fields : ['response'],
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Register Phase 2 REST + SSE API routes on the Express app.
+ * @param {import('express').Express} app
+ * @param {{
+ *   db?: unknown,
+ *   config?: ReturnType<typeof getConfig>,
+ *   enqueue?: (runId: string, opts?: unknown) => unknown,
+ *   cancel?: (runId: string, opts?: unknown) => Promise<unknown>,
+ *   queueStatus?: () => unknown,
+ * }} [deps]
+ */
+export function registerRoutes(app, deps = {}) {
+  const getDb = () => deps.db || getPool();
+  const getCfg = () => deps.config || getConfig();
+  const enqueue = deps.enqueue || enqueueRun;
+  const cancel = deps.cancel || cancelRun;
+  const queueStatus = deps.queueStatus || getQueueStatus;
+
+  app.post('/api/runs', maybeMultipart, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const cfg = getCfg();
+
+      const rawInput = {
+        url: body.url,
+        mode: body.mode || undefined,
+        notes: body.notes ?? '',
+        specText: body.spec_text ?? body.specText ?? '',
+        maxPages: body.max_pages ?? body.maxPages ?? cfg.maxPagesPerRun,
+        authorizationConfirmed: parseBoolField(
+          body.authorization_confirmed ?? body.authorizationConfirmed,
+          false,
+        ),
+        consentTraining: parseBoolField(
+          body.consent_training ?? body.consentTraining,
+          false,
+        ),
+        allowDestructive: parseBoolField(
+          body.allow_destructive ?? body.allowDestructive,
+          false,
+        ),
+        testAskUser: parseBoolField(
+          body.test_ask_user ?? body.testAskUser,
+          false,
+        ),
+      };
+
+      const parsed = CreateRunSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0]?.message || 'Invalid run payload',
+        });
+      }
+
+      const data = parsed.data;
+      if (!data.authorizationConfirmed) {
+        return res.status(400).json({
+          error: 'authorization_confirmed is required before starting a run',
+        });
+      }
+
+      const files = Array.isArray(req.files) ? req.files : [];
+      const hasSpec = Boolean(data.specText.trim()) || files.length > 0;
+      const mode = data.mode || (hasSpec ? 'full' : 'exploratory_nospec');
+
+      const db = getDb();
+      const run = await createRun(
+        {
+          url: data.url,
+          mode,
+          authorizationConfirmed: true,
+          consentTraining: data.consentTraining,
+          allowDestructive: data.allowDestructive,
+          config: {
+            maxPages: data.maxPages ?? cfg.maxPagesPerRun,
+            ...(data.notes ? { notes: data.notes } : {}),
+            ...(data.testAskUser ? { testAskUser: true } : {}),
+          },
+        },
+        db,
+      );
+
+      if (data.specText.trim()) {
+        await insertSpec(
+          { runId: run.id, format: 'pasted', rawText: data.specText },
+          db,
+        );
+      }
+
+      for (const file of files) {
+        await insertSpec(
+          {
+            runId: run.id,
+            format: detectSpecFormat(file.originalname),
+            filename: file.originalname,
+            rawText: file.buffer.toString('utf8'),
+          },
+          db,
+        );
+      }
+
+      const queue = enqueue(run.id, { db });
+      return res.status(201).json({ run, queue });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs', async (req, res, next) => {
+    try {
+      const limit = Math.min(Math.max(Number.parseInt(req.query.limit || '50', 10) || 50, 1), 100);
+      const offset = Math.max(Number.parseInt(req.query.offset || '0', 10) || 0, 0);
+      const status = req.query.status ? String(req.query.status) : null;
+      const projectId = req.query.projectId ? String(req.query.projectId) : null;
+
+      const runs = await listRuns({ limit, offset, status, projectId }, getDb());
+      return res.status(200).json({ runs, queue: queueStatus() });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs/:id', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const db = getDb();
+      const run = await getRun(id, db);
+      if (!run) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+
+      const [specs, artifacts, stats, pendingAsk] = await Promise.all([
+        listSpecs(id, db),
+        listArtifacts(id, db),
+        getRunStats(id, db),
+        restorePendingAskFromDb(run, db),
+      ]);
+
+      return res.status(200).json({ run, specs, artifacts, stats, pendingAsk });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs/:id/events', async (req, res, next) => {
+    try {
+      await handleSse(req, res, { db: getDb() });
+    } catch (err) {
+      if (!res.headersSent) return next(err);
+    }
+  });
+
+  app.post('/api/runs/:id/answer', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const body = req.body || {};
+      const answers =
+        body.answers && typeof body.answers === 'object'
+          ? body.answers
+          : body.answer !== undefined
+            ? { response: body.answer }
+            : body;
+
+      const result = await submitUserAnswer(id, answers, { db: getDb() });
+      if (!result.ok) {
+        return res.status(result.status).json({ error: result.error });
+      }
+      return res.status(200).json({ ok: true, runStatus: result.runStatus });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/api/runs/:id/cancel', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const result = await cancel(id, { db: getDb() });
+      if (!result.ok) {
+        return res.status(result.status || 400).json({ error: result.error });
+      }
+      return res.status(200).json({ ok: true, where: result.where, run: result.run || null });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/api/runs/:id/test-ask', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const body = req.body || {};
+      const result = await triggerTestAsk(
+        id,
+        {
+          kind: body.kind || 'info',
+          role: body.role || 'orchestrator',
+          question: body.question || 'Test ask_user prompt: enter a note or confirm.',
+          fields: Array.isArray(body.fields) && body.fields.length ? body.fields : ['note'],
+        },
+        { db: getDb() },
+      );
+
+      if (!result) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+      return res.status(200).json({ ok: true, ...result });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/artifacts/:id', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const artifact = await getArtifact(id, getDb());
+      if (!artifact) {
+        return res.status(404).json({ error: 'Artifact not found' });
+      }
+
+      const rootDir = path.resolve(getCfg().artifactsDir);
+      const targetPath = path.resolve(rootDir, artifact.path);
+      if (!targetPath.startsWith(rootDir + path.sep) && targetPath !== rootDir) {
+        return res.status(403).json({ error: 'Forbidden artifact path' });
+      }
+
+      try {
+        await fs.access(targetPath);
+      } catch {
+        return res.status(404).json({ error: 'Artifact file missing on disk' });
+      }
+
+      res.setHeader('Content-Type', contentTypeForPath(targetPath));
+      return res.sendFile(targetPath);
+    } catch (err) {
+      return next(err);
+    }
+  });
 }
