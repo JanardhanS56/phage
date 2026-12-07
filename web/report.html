@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phage — QA Report</title>
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+  </head>
+  <body>
+    <div id="app-header"></div>
+
+    <main class="page-shell stack">
+      <div id="report-error" class="banner hidden" role="alert"></div>
+
+      <section class="run-bar" aria-label="Report summary header">
+        <div class="run-meta">
+          <div class="run-url" id="report-url">Loading report...</div>
+          <div class="mono" id="report-meta-line">Run ID: --</div>
+        </div>
+        <div class="run-actions">
+          <span id="report-status-badge"></span>
+          <a id="open-live-run" class="btn btn-secondary btn-sm" href="/history.html">Live Log</a>
+          <a id="dl-json" class="btn btn-secondary btn-sm" href="#">Download JSON</a>
+          <a id="dl-md" class="btn btn-secondary btn-sm" href="#">Download MD</a>
+          <a id="dl-html" class="btn btn-sm" href="#">Download HTML</a>
+        </div>
+      </section>
+
+      <section class="report-kpis" aria-label="Key metrics">
+        <div class="stat-box"><div class="stat-label">Pages</div><div class="stat-value" id="kpi-pages">0</div></div>
+        <div class="stat-box"><div class="stat-label">Tests Passed</div><div class="stat-value" id="kpi-tests">0/0</div></div>
+        <div class="stat-box"><div class="stat-label">Findings</div><div class="stat-value" id="kpi-findings">0</div></div>
+        <div class="stat-box"><div class="stat-label">Heals</div><div class="stat-value" id="kpi-heals">0</div></div>
+        <div class="stat-box"><div class="stat-label">LLM Calls</div><div class="stat-value" id="kpi-calls">0</div></div>
+        <div class="stat-box"><div class="stat-label">Tokens</div><div class="stat-value" id="kpi-tokens">0</div></div>
+      </section>
+
+      <section class="card" aria-label="Findings and human labels">
+        <div class="page-header">
+          <h1 class="card-title">Findings &amp; Triage Labels</h1>
+          <span class="mono" id="findings-breakdown">--</span>
+        </div>
+        <div id="findings-list" class="stack">
+          <p class="mono">Loading findings...</p>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Requirement coverage">
+        <h2 class="card-title">Requirement Coverage</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Source</th>
+                <th>Status</th>
+                <th>Pass / Total</th>
+                <th>Findings</th>
+                <th>Requirement</th>
+              </tr>
+            </thead>
+            <tbody id="req-tbody">
+              <tr><td colspan="6" class="mono">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Test results">
+        <h2 class="card-title">Test Cases &amp; Results</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Title</th>
+                <th>Req</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>Heals</th>
+                <th>Duration</th>
+                <th>Evidence / Error</th>
+              </tr>
+            </thead>
+            <tbody id="tests-tbody">
+              <tr><td colspan="8" class="mono">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Evidence screenshots">
+        <h2 class="card-title">Evidence Screenshots</h2>
+        <div id="screenshots-grid" class="screenshots-grid">
+          <p class="mono">No screenshots recorded.</p>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/js/report.js"></script>
+  </body>
+</html>

@@ -1,3 +1,300 @@
-export function triageFailures(_params) {
-  throw new Error('not implemented');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { redact } from '../db/redact.js';
+import { insertFinding, listFindings } from '../db/repo.js';
+import { runTestCase } from '../executor/run-test.js';
+import { complete } from '../llm/router.js';
+import { emit } from '../orchestrator/events.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TRIAGE_PROMPT_PATH = path.resolve(__dirname, '../../prompts/triage.md');
+
+export const TriageResponseSchema = z.object({
+  verdict: z.enum(['app_bug', 'bad_test', 'env_issue']),
+  severity: z.enum(['critical', 'major', 'minor', 'info']),
+  confidence: z.number().min(0).max(1),
+  title: z.string().min(1),
+  explanation: z.string().min(1),
+  evidence: z.array(z.string()).optional().default([]),
+});
+
+let cachedPrompt = null;
+
+function loadTriagePrompt() {
+  if (cachedPrompt) return cachedPrompt;
+  const raw = fs.readFileSync(TRIAGE_PROMPT_PATH, 'utf8');
+  const lines = raw.split(/\r?\n/);
+  const verMatch = lines[0]?.match(/^version:\s*(.+)$/i);
+  const version = verMatch ? verMatch[1].trim() : '1';
+  const body = (verMatch ? lines.slice(1) : lines).join('\n').trim();
+  cachedPrompt = { version, body };
+  return cachedPrompt;
+}
+
+function normalizeFindingKey(f) {
+  const kind = String(f.kind || '').toLowerCase();
+  const detector = String(f.detector || '').toLowerCase();
+  const title = String(f.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const pageUrl = String(f.pageUrl ?? f.page_url ?? '').trim();
+  const reqId = String(f.requirementId ?? f.requirement_id ?? '').trim();
+  return kind === 'passive'
+    ? `${kind}|${detector}|${title}|${pageUrl}`
+    : `${kind}|${title}|${reqId}|${pageUrl}`;
+}
+
+/**
+ * Deduplicate merged findings across passive detectors and triaged test failures.
+ * @param {Array<any>} findings
+ */
+export function dedupeFindings(findings = []) {
+  const seen = new Set();
+  const out = [];
+  for (const f of findings) {
+    if (!f || !f.title) continue;
+    const key = normalizeFindingKey(f);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(f);
+  }
+  return out;
+}
+
+function normalizeDbFinding(row) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    detector: row.detector || null,
+    severity: row.severity || 'minor',
+    title: row.title,
+    explanation: row.explanation || null,
+    requirementId: row.requirement_id || null,
+    pageUrl: row.page_url || null,
+    confidence: row.confidence ?? null,
+    verdictModel: row.verdict_model || null,
+    testResultId: row.test_result_id || null,
+    humanLabel: row.human_label || null,
+    humanNote: row.human_note || null,
+  };
+}
+
+/**
+ * Rerun each failed test up to twice (passing on rerun => flaky), classify
+ * confirmed failures via the smart-tier triage LLM (temperature 0), and merge
+ * + dedupe with passive findings.
+ */
+export async function triageFailures({
+  runId = null,
+  results = [],
+  testCases = [],
+  requirements = [],
+  passiveFindings = [],
+  browser = null,
+  baseUrl = '',
+  roleStorageStates = null,
+  vault = null,
+  guards = null,
+  config = null,
+  rerunFn = null,
+  maxReruns = 2,
+  db = null,
+  llmOptions = {},
+  signal = null,
+} = {}) {
+  const prompt = loadTriagePrompt();
+  const reqMap = new Map((requirements || []).map((r) => [r.id, r]));
+  const tcMap = new Map();
+  for (const tc of testCases || []) {
+    const tid = tc.localId || tc.local_id || tc.id;
+    if (tid) tcMap.set(tid, tc);
+    if (tc.dbId) tcMap.set(tc.dbId, tc);
+  }
+
+  const vaultSecrets = vault?.listValues ? vault.listValues() : [];
+  const existingDbRows = db && runId ? await listFindings(runId, db).catch(() => []) : [];
+  const existingNormalized = existingDbRows.map(normalizeDbFinding);
+  const existingKeys = new Set(existingNormalized.map(normalizeFindingKey));
+
+  const newFindings = [];
+  const failedResults = (results || []).filter((r) => r && r.status === 'fail');
+
+  for (const failRes of failedResults) {
+    if (signal?.aborted) break;
+    const tc = tcMap.get(failRes.testId) || tcMap.get(failRes.dbTestCaseId) || {
+      id: failRes.testId,
+      title: failRes.testId || 'Failed test',
+      steps: [],
+    };
+    const reqId = tc.requirementId || tc.requirement_id || null;
+    const requirement = reqId ? reqMap.get(reqId) || { id: reqId } : null;
+
+    let passedOnRerun = false;
+    let passedAttempt = null;
+    let latestFail = failRes;
+
+    for (let attempt = 2; attempt <= 1 + maxReruns; attempt += 1) {
+      if (signal?.aborted) break;
+      let rerunOut = null;
+      if (typeof rerunFn === 'function') {
+        rerunOut = await rerunFn(tc, attempt);
+      } else if (browser) {
+        rerunOut = await runTestCase({
+          runId,
+          testCase: tc,
+          browser,
+          baseUrl,
+          roleStorageStates,
+          vault,
+          guards,
+          config: config || undefined,
+          db,
+          llmOptions,
+          allowHealing: false,
+          attempt,
+          signal,
+        });
+      } else {
+        break;
+      }
+
+      if (rerunOut?.status === 'pass') {
+        passedOnRerun = true;
+        passedAttempt = attempt;
+        break;
+      }
+      if (rerunOut) latestFail = rerunOut;
+    }
+
+    if (passedOnRerun) {
+      newFindings.push({
+        testResultId: failRes.testResultId || null,
+        kind: 'flaky',
+        detector: 'rerun',
+        severity: 'minor',
+        title: `Flaky test: ${tc.title}`,
+        explanation: `Failed on initial run (${failRes.error || 'step error'}) but passed on rerun attempt ${passedAttempt}.`,
+        requirementId: reqId,
+        pageUrl: latestFail?.evidence?.url || baseUrl || null,
+        confidence: 0.9,
+        verdictModel: null,
+      });
+      continue;
+    }
+
+    const triageInput = redact(
+      {
+        requirement,
+        testCase: {
+          id: tc.localId || tc.local_id || tc.id,
+          title: tc.title,
+          category: tc.category || null,
+          steps: (tc.steps || []).map((s, idx) => ({
+            stepIndex: idx,
+            action: s.action,
+            intent: s.intent,
+            target: s.target || null,
+          })),
+        },
+        failure: {
+          failedStep: latestFail.failedStep ?? failRes.failedStep ?? null,
+          error: latestFail.error || failRes.error || 'Unknown test failure',
+          evidence: latestFail.evidence || failRes.evidence || null,
+        },
+      },
+      vaultSecrets,
+    );
+
+    const llmRes = await complete({
+      runId,
+      role: 'triage',
+      tier: 'smart',
+      temperature: 0,
+      skills: ['triage-guide'],
+      system: prompt.body,
+      promptVersion: prompt.version,
+      user: JSON.stringify(triageInput),
+      schema: TriageResponseSchema,
+      db,
+      ...llmOptions,
+    });
+
+    const data = llmRes.data;
+    const evidenceSuffix =
+      Array.isArray(data.evidence) && data.evidence.length > 0
+        ? ` Evidence: ${data.evidence.join('; ')}`
+        : '';
+
+    newFindings.push({
+      testResultId: failRes.testResultId || null,
+      kind: data.verdict,
+      detector: 'assertion',
+      severity: data.severity,
+      title: data.title,
+      explanation: `${data.explanation}${evidenceSuffix}`,
+      requirementId: reqId,
+      pageUrl: latestFail?.evidence?.url || failRes.evidence?.url || baseUrl || null,
+      confidence: data.confidence,
+      verdictModel: llmRes.model || null,
+    });
+  }
+
+  const normalizedPassive = (passiveFindings || []).map((p) => ({
+    kind: p.kind || 'passive',
+    detector: p.detector || null,
+    severity: p.severity || 'minor',
+    title: p.title,
+    explanation: p.explanation || null,
+    requirementId: p.requirementId || null,
+    pageUrl: p.pageUrl || null,
+    confidence: p.confidence ?? null,
+    verdictModel: p.verdictModel || null,
+    testResultId: null,
+  }));
+
+  const merged = dedupeFindings([...existingNormalized, ...normalizedPassive, ...newFindings]);
+  const persistedNew = [];
+
+  for (const finding of merged) {
+    const key = normalizeFindingKey(finding);
+    if (existingKeys.has(key)) continue;
+    existingKeys.add(key);
+
+    let saved = null;
+    if (db && runId) {
+      saved = await insertFinding({ runId, ...finding }, db);
+      await emit(
+        runId,
+        {
+          type: 'finding',
+          role: 'triage',
+          payload: {
+            id: saved?.id || null,
+            kind: finding.kind,
+            severity: finding.severity,
+            title: finding.title,
+            requirementId: finding.requirementId,
+            pageUrl: finding.pageUrl,
+            confidence: finding.confidence,
+          },
+        },
+        { db },
+      );
+    }
+    persistedNew.push(saved ? normalizeDbFinding(saved) : finding);
+  }
+
+  const allFindings = [...existingNormalized, ...persistedNew];
+  return {
+    findings: allFindings,
+    newlyCreated: persistedNew,
+    counts: {
+      total: allFindings.length,
+      flaky: allFindings.filter((f) => f.kind === 'flaky').length,
+      appBug: allFindings.filter((f) => f.kind === 'app_bug').length,
+      badTest: allFindings.filter((f) => f.kind === 'bad_test').length,
+      envIssue: allFindings.filter((f) => f.kind === 'env_issue').length,
+      passive: allFindings.filter((f) => f.kind === 'passive').length,
+    },
+  };
 }
