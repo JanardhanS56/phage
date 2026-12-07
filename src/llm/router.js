@@ -596,7 +596,35 @@ export async function complete(options) {
     }
   }
 
-  throw new Error(
+  const poolStatus = pool.getStatus ? pool.getStatus() : {};
+  const cooldownRemainingMs = Object.values(poolStatus)
+    .flat()
+    .filter((entry) => entry.coolingDown)
+    .reduce((min, entry) => Math.min(min, entry.cooldownRemainingMs || 0), Infinity);
+  const allRateLimited =
+    Number.isFinite(cooldownRemainingMs) ||
+    (errors.length > 0 && errors.every((e) => e.includes('no key available') || e.includes('429')));
+
+  if (allRateLimited && runId && (db || isDbAvailable())) {
+    const retryMs = Number.isFinite(cooldownRemainingMs) ? cooldownRemainingMs : 60_000;
+    await emit(
+      runId,
+      {
+        type: 'status',
+        role,
+        payload: {
+          state: 'RATE_LIMITED',
+          message: `All LLM providers are rate-limited; waiting (~${Math.ceil(retryMs / 1000)}s cooldown).`,
+          retryAfterMs: retryMs,
+        },
+      },
+      { db },
+    ).catch(() => {});
+  }
+
+  const finalErr = new Error(
     `All LLM candidates failed for role "${role}" (tier ${baseTier}): ${errors.join(' | ')}`,
   );
+  if (allRateLimited) finalErr.code = 'ALL_PROVIDERS_RATE_LIMITED';
+  throw finalErr;
 }
