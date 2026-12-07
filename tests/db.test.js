@@ -1,0 +1,170 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetConfig } from '../src/config.js';
+import { migrate } from '../src/db/migrate.js';
+import { buildPoolConfig, getDatabaseUrl } from '../src/db/pool.js';
+import {
+  resetVaultValuesProvider,
+  setVaultValuesProvider,
+} from '../src/db/redact.js';
+import {
+  createExperiment,
+  createProject,
+  createRun,
+  getLlmCache,
+  getProject,
+  getRun,
+  insertArtifact,
+  insertEvent,
+  insertFinding,
+  insertLlmCall,
+  insertResult,
+  insertSpec,
+  insertTestCase,
+  labelFinding,
+  listEvents,
+  listRuns,
+  setLlmCache,
+  updateRun,
+  upsertSitePage,
+} from '../src/db/repo.js';
+
+function createMockDb(handlers = {}) {
+  const calls = [];
+  const client = {
+    query: vi.fn(async (sql, params = []) => {
+      calls.push({ sql, params });
+      if (handlers.onQuery) return handlers.onQuery(sql, params);
+      return { rows: [{ id: 'mock-id' }] };
+    }),
+    release: vi.fn(),
+  };
+
+  return {
+    calls,
+    client,
+    query: client.query,
+    connect: vi.fn(async () => client),
+  };
+}
+
+describe('db/pool', () => {
+  const originalTestDb = process.env.TEST_DATABASE_URL;
+  const originalDb = process.env.DATABASE_URL;
+
+  afterEach(() => {
+    resetConfig();
+    if (originalTestDb === undefined) delete process.env.TEST_DATABASE_URL;
+    else process.env.TEST_DATABASE_URL = originalTestDb;
+    if (originalDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDb;
+  });
+
+  it('throws a clear error when DATABASE_URL is missing', () => {
+    delete process.env.TEST_DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    expect(() => getDatabaseUrl(undefined, { databaseUrl: '' })).toThrow(
+      /DATABASE_URL is missing/,
+    );
+  });
+
+  it('enables SSL for Neon URLs and disables SSL for localhost', () => {
+    const neonCfg = buildPoolConfig(
+      'postgresql://user:pw@ep-test-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require',
+    );
+    expect(neonCfg.ssl).toEqual({ rejectUnauthorized: true });
+    expect(neonCfg.connectionString).not.toContain('sslmode=require');
+
+    const localCfg = buildPoolConfig('postgresql://user:pw@localhost:5432/phage');
+    expect(localCfg.ssl).toBe(false);
+  });
+});
+
+describe('db/migrate', () => {
+  it('applies SQL migrations in order and skips already applied ones', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'phage-mig-'));
+    await fs.writeFile(path.join(tmpDir, '002_second.sql'), 'CREATE TABLE b(id int);');
+    await fs.writeFile(path.join(tmpDir, '001_first.sql'), 'CREATE TABLE a(id int);');
+    await fs.writeFile(path.join(tmpDir, 'README.txt'), 'ignore me');
+
+    const applied = new Set(['001_first.sql']);
+    const db = createMockDb({
+      onQuery: (sql) => {
+        if (sql.includes('SELECT filename FROM schema_migrations')) {
+          return { rows: [...applied].map((filename) => ({ filename })) };
+        }
+        return { rows: [] };
+      },
+    });
+
+    const result = await migrate({ pool: db, migrationsDir: tmpDir });
+    expect(result).toEqual({
+      applied: ['002_second.sql'],
+      skipped: ['001_first.sql'],
+    });
+    expect(db.calls.some((c) => c.sql.includes('CREATE TABLE b'))).toBe(true);
+    expect(db.calls.some((c) => c.sql.includes('CREATE TABLE a'))).toBe(false);
+    expect(db.calls.some((c) => c.sql === 'COMMIT')).toBe(true);
+
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('rolls back failed migrations without recording them', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'phage-mig-fail-'));
+    await fs.writeFile(path.join(tmpDir, '001_bad.sql'), 'BAD SQL;');
+
+    const db = createMockDb({
+      onQuery: (sql) => {
+        if (sql.includes('SELECT filename FROM schema_migrations')) return { rows: [] };
+        if (sql === 'BAD SQL;') throw new Error('syntax error');
+        return { rows: [] };
+      },
+    });
+
+    await expect(migrate({ pool: db, migrationsDir: tmpDir })).rejects.toThrow('syntax error');
+    expect(db.calls.some((c) => c.sql === 'ROLLBACK')).toBe(true);
+    expect(db.calls.some((c) => c.sql.includes('INSERT INTO schema_migrations'))).toBe(false);
+
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+});
+
+describe('db/repo', () => {
+  afterEach(() => {
+    resetVaultValuesProvider();
+  });
+
+  it('redacts secrets on all write operations', async () => {
+    setVaultValuesProvider(() => ['VaultSecret!42']);
+    const db = createMockDb();
+
+    await createProject({ name: 'App', baseUrl: 'https://app.test', notes: 'VaultSecret!42' }, db);
+    await getProject('p1', db);
+    await createExperiment({ name: 'exp-1', notes: 'gsk_1234567890abcdef' }, db);
+    await createRun({ url: 'https://app.test', authorizationConfirmed: true, config: { token: 'abc' } }, db);
+    await updateRun('r1', { status: 'running', summary: { secret: 'hide', ok: 1 } }, db);
+    await getRun('r1', db);
+    await listRuns({ projectId: 'p1', status: 'running', limit: 10, offset: 0 }, db);
+    await insertSpec({ runId: 'r1', format: 'md', rawText: 'Pass VaultSecret!42', requirements: [{ id: 'R1', text: 'gsk_1234567890abcdef' }] }, db);
+    await upsertSitePage({ runId: 'r1', url: 'https://app.test', title: 'VaultSecret!42', ariaSnapshot: 'nvapi-1234567890ab' }, db);
+    await insertTestCase({ runId: 'r1', localId: 'T1', title: 'Login VaultSecret!42', steps: [{ action: 'fill', value: '{{cred.user.password}}' }], origin: 'planner' }, db);
+    await insertArtifact({ runId: 'r1', kind: 'screenshot', path: '/tmp/VaultSecret!42.png', bytes: 120 }, db);
+    await insertResult({ testCaseId: 'tc1', status: 'fail', error: 'Boom VaultSecret!42', evidence: { password: 'raw' } }, db);
+    await insertFinding({ runId: 'r1', kind: 'app_bug', title: 'Leak gsk_1234567890abcdef', explanation: 'VaultSecret!42' }, db);
+    await labelFinding('f1', { humanLabel: 'true_bug', humanNote: 'Confirmed VaultSecret!42' }, db);
+    await insertEvent({ runId: 'r1', seq: 1, type: 'action', role: 'operator', payload: { text: 'VaultSecret!42' } }, db);
+    await listEvents('r1', { sinceSeq: 0 }, db);
+    await insertLlmCall({ runId: 'r1', role: 'planner', error: 'VaultSecret!42', request: { apiKey: 'raw' }, response: { text: 'sk-1234567890abcdef' } }, db);
+    await setLlmCache('hash-1', { text: 'VaultSecret!42' }, db);
+    await getLlmCache('hash-1', db);
+
+    const serializedParams = JSON.stringify(db.calls.map((c) => c.params));
+    expect(serializedParams).not.toContain('VaultSecret!42');
+    expect(serializedParams).not.toContain('gsk_1234567890abcdef');
+    expect(serializedParams).not.toContain('nvapi-1234567890ab');
+    expect(serializedParams).not.toContain('sk-1234567890abcdef');
+    expect(serializedParams).toContain('{{cred.user.password}}');
+  });
+});
