@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111111"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="580" fill="#fffdf2"/>
+  <text x="28" y="34" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="19" font-weight="800" fill="#111111">Phage – System Architecture</text>
+  <rect x="30" y="82" width="210" height="86" rx="8" fill="#111111" stroke="#111111" stroke-width="2"/>
+<text x="135" y="108" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#fffdf2">Web UI (Vanilla JS)</text>
+<text x="135" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">index · run · history</text>
+<text x="135" y="141" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">report · ops · login</text>
+<rect x="300" y="82" width="240" height="86" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="420" y="108" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Express API + Security</text>
+<text x="420" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">passcode · ratelimit · ssrf</text>
+<text x="420" y="141" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">REST + SSE /events?since=seq</text>
+<rect x="600" y="82" width="220" height="86" rx="8" fill="#f7f3da" stroke="#111111" stroke-width="2"/>
+<text x="710" y="108" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">In-Process Queue</text>
+<text x="710" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">MAX_CONCURRENT_RUNS</text>
+<text x="710" y="141" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">MAX_QUEUE_SIZE (429 cap)</text>
+<rect x="870" y="82" width="220" height="86" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="980" y="108" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Operate &amp; Metrics</text>
+<text x="980" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">/metrics · /api/ops/summary</text>
+<text x="980" y="141" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">/api/runs/:id/diagnostics</text>
+<line x1="240" y1="112" x2="300" y2="112" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="250.4" y="95" width="39.2" height="16" rx="4" fill="#fffdf2"/><text x="270" y="107" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">REST</text>
+<line x1="300" y1="140" x2="240" y2="140" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="253.8" y="123" width="32.4" height="16" rx="4" fill="#fffdf2"/><text x="270" y="135" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">SSE</text>
+<line x1="540" y1="125" x2="600" y2="125" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="540.2" y="108" width="59.6" height="16" rx="4" fill="#fffdf2"/><text x="570" y="120" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">enqueue</text>
+<polyline points="420,82 420,52 980,52 980,82" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<rect x="649.8" y="41" width="100.39999999999999" height="16" rx="4" fill="#fffdf2"/><text x="700" y="53" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">ops telemetry</text>
+<rect x="430" y="220" width="260" height="72" rx="8" fill="#111111" stroke="#111111" stroke-width="2"/>
+<text x="560" y="239" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#fffdf2">Orchestrator State Machine</text>
+<text x="560" y="257" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">QUEUED -&gt; INTAKE -&gt; AUTH -&gt; EXPLORE</text>
+<text x="560" y="272" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">PLAN -&gt; EXECUTE -&gt; TRIAGE -&gt; REPORT</text>
+<line x1="710" y1="168" x2="590" y2="220" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="633.8" y="177" width="32.4" height="16" rx="4" fill="#fffdf2"/><text x="650" y="189" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">run</text>
+<rect x="30" y="338" width="195" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="127.5" y="359" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Spec Ingestion</text>
+<text x="127.5" y="377" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">md · gherkin · pdf · docx</text>
+<text x="127.5" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">openapi · csv · xlsx · img</text>
+<rect x="245" y="338" width="195" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="342.5" y="359" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Explorer &amp; Auth</text>
+<text x="342.5" y="377" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">BFS crawl · login-detect</text>
+<text x="342.5" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">ask_user + memory vault</text>
+<rect x="460" y="338" width="195" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="557.5" y="359" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Planner</text>
+<text x="557.5" y="377" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">Zod TestSuite · dedupe</text>
+<text x="557.5" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">requirement coverage cap</text>
+<rect x="675" y="338" width="195" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="772.5" y="359" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Executor &amp; Healer</text>
+<text x="772.5" y="377" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">exact -&gt; fuzzy -&gt; healer</text>
+<text x="772.5" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">operator escalation · replay</text>
+<rect x="890" y="338" width="195" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="987.5" y="359" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Triage &amp; Reports</text>
+<text x="987.5" y="377" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">2x flaky rerun · verdict</text>
+<text x="987.5" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">JSON · MD · HTML · labels</text>
+<line x1="480" y1="292" x2="128" y2="338" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="515" y1="292" x2="342" y2="338" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="560" y1="292" x2="558" y2="338" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="610" y1="292" x2="772" y2="338" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="650" y1="292" x2="987" y2="338" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<rect x="40" y="466" width="310" height="82" rx="8" fill="#f7f3da" stroke="#111111" stroke-width="2"/>
+<text x="195" y="490" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Playwright Chromium + Vault</text>
+<text x="195" y="508" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">ARIA snapshots · semantic Actions</text>
+<text x="195" y="523" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">passive detectors · {{cred.*}} only</text>
+<rect x="395" y="466" width="320" height="82" rx="8" fill="#f7f3da" stroke="#111111" stroke-width="2"/>
+<text x="555" y="490" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">LLM Router + KeyPool</text>
+<text x="555" y="508" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">fast | smart | vision tiers</text>
+<text x="555" y="523" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">NVIDIA · OpenRouter · Groq · llm_cache</text>
+<rect x="760" y="466" width="320" height="82" rx="8" fill="#111111" stroke="#111111" stroke-width="2"/>
+<text x="920" y="490" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#fffdf2">Neon Postgres + Artifacts</text>
+<text x="920" y="508" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">13 redacted tables · dataset export</text>
+<text x="920" y="523" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">screenshots · traces · reports</text>
+<line x1="320" y1="414" x2="210" y2="466" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="740" y1="414" x2="260" y2="466" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="558" y1="414" x2="558" y2="466" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="780" y1="414" x2="610" y2="466" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="987" y1="414" x2="920" y2="466" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="715" y1="507" x2="760" y2="507" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="704.3" y="490" width="66.4" height="16" rx="4" fill="#fffdf2"/><text x="737.5" y="502" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">redact()</text>
+</svg>

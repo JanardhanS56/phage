@@ -3,6 +3,7 @@ import { escapeHtml, ICONS, mountHeader } from './common.js';
 mountHeader('new');
 
 const form = document.getElementById('new-run-form');
+const systemBanner = document.getElementById('system-banner');
 const errorBox = document.getElementById('form-error');
 const submitBtn = document.getElementById('submit-btn');
 const urlInput = document.getElementById('url');
@@ -25,6 +26,23 @@ function clearError() {
   errorBox.classList.add('hidden');
   errorBox.innerHTML = '';
 }
+
+async function checkSystemStatus() {
+  if (!systemBanner) return;
+  try {
+    const res = await fetch('/api/system/status');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data?.needsKeyWarning && data?.message) {
+      systemBanner.innerHTML = `<div class="banner-main">${ICONS.warning}<span>${escapeHtml(data.message)}</span></div>`;
+      systemBanner.classList.remove('hidden');
+    }
+  } catch {
+    // Ignore transient status fetch failure
+  }
+}
+
+checkSystemStatus();
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();

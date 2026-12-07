@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="465" viewBox="0 0 1080 465">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111111"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="465" fill="#fffdf2"/>
+  <text x="28" y="34" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="19" font-weight="800" fill="#111111">Phage – Deployment Topology</text>
+  <rect x="30" y="175" width="200" height="90" rx="8" fill="#111111" stroke="#111111" stroke-width="2"/>
+<text x="130" y="196.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#fffdf2">Operator / Judge</text>
+<text x="130" y="214.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">Browser -&gt; HTTPS</text>
+<text x="130" y="229.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">ACCESS_PASSCODE</text>
+<text x="130" y="244.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">phage_session HMAC cookie</text>
+<rect x="290" y="70" width="430" height="350" rx="12" fill="#f7f3da" stroke="#111111" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="310" y="96" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" fill="#111111">Container Host / Infriqa (mcr.microsoft.com/playwright:v1.65.2-noble)</text>
+<rect x="320" y="118" width="370" height="74" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="505" y="138" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Express Server + Helmet (Port 8080)</text>
+<text x="505" y="156" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">/healthz · /metrics · /api/* · web/</text>
+<text x="505" y="171" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">Passcode gate · per-IP rate limit</text>
+<rect x="320" y="212" width="180" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="410" y="233" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Headless Chromium</text>
+<text x="410" y="251" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">1366x768 · per-role ctx</text>
+<text x="410" y="266" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">SSRF route interception</text>
+<rect x="515" y="212" width="175" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="602.5" y="226.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Artifacts Volume</text>
+<text x="602.5" y="244.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">ARTIFACTS_DIR</text>
+<text x="602.5" y="259.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">screenshots · traces</text>
+<text x="602.5" y="274.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">report.{json,md,html}</text>
+<rect x="320" y="332" width="370" height="64" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="505" y="353.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Startup: npm run migrate &amp;&amp; npm start</text>
+<text x="505" y="371.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">marks stale running runs interrupted</text>
+<rect x="795" y="85" width="250" height="82" rx="8" fill="#111111" stroke="#111111" stroke-width="2"/>
+<text x="920" y="109" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#fffdf2">Neon Postgres</text>
+<text x="920" y="127" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">TLS pg Pool (sslmode=require)</text>
+<text x="920" y="142" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">13 tables · redacted payloads</text>
+<rect x="795" y="195" width="250" height="82" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="920" y="219" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">LLM Providers (HTTPS)</text>
+<text x="920" y="237" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">NVIDIA NIM · OpenRouter · Groq</text>
+<text x="920" y="252" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">KeyPool + 429 cooldowns</text>
+<rect x="795" y="305" width="250" height="82" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="920" y="329" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">Target Web Application</text>
+<text x="920" y="347" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">Same-origin HTTP/HTTPS</text>
+<text x="920" y="362" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">SSRF private-IP guard</text>
+<line x1="230" y1="210" x2="320" y2="160" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="252" y="168" width="46" height="16" rx="4" fill="#fffdf2"/><text x="275" y="180" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">HTTPS</text>
+<line x1="505" y1="192" x2="410" y2="212" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="505" y1="192" x2="602" y2="212" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="690" y1="145" x2="795" y2="126" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="712.7" y="118.5" width="59.6" height="16" rx="4" fill="#fffdf2"/><text x="742.5" y="130.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">TLS SQL</text>
+<line x1="690" y1="175" x2="795" y2="236" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="702.5" y="188.5" width="80" height="16" rx="4" fill="#fffdf2"/><text x="742.5" y="200.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">OpenAI SDK</text>
+<polyline points="410,288 410,310 745,310 795,346" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" marker-end="url(#arr)"/>
+<rect x="570" y="299" width="80" height="16" rx="4" fill="#fffdf2"/><text x="610" y="311" text-anchor="middle" font-family="Consolas,monospace" font-size="11" fill="#111111">Playwright</text>
+</svg>

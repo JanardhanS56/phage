@@ -1,6 +1,6 @@
-# Phage – Developer Handoff Guide (Start at Phase 14)
+# Phage – Developer Handoff Guide (Phase 14 Complete)
 
-Current checkpoint on `main`: **`phase-13-done`** (Phases `0`–`13` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `23` test files, `78` tests passing offline; note live Neon Postgres DNS on this device returned `RCODE_REFUSED`, documented in `docs/PROGRESS.md`).
+Current checkpoint on `main`: **`phase-14-done`** (All Phases `0`–`14` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `24` test files, `81` tests passing offline).
 
 ---
 
@@ -19,7 +19,7 @@ Current checkpoint on `main`: **`phase-13-done`** (Phases `0`–`13` + `3.5` com
    ```powershell
    $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
    ```
-   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `23 passed (23)` test files, `78 passed (78)` tests.
+   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `24 passed (24)` test files, `81 passed (81)` tests.
 4. For any live DB or provider verification, use the real Neon Postgres DB from `.env` (`npm run migrate` is idempotent; `npm run models:check` checks `config/llm.json`).
 
 ---
@@ -43,9 +43,10 @@ Current checkpoint on `main`: **`phase-13-done`** (Phases `0`–`13` + `3.5` com
 | 11 Operate | `phase-11-done` | `src/ops/{metrics,diagnostics}.js`, `web/ops.html`, `/metrics`, `/api/ops/summary`, `/api/runs/:id/diagnostics`, `docs/OPERATIONS_EVIDENCE.md` |
 | 12 Eval & Evidence | `phase-12-done` | `benchmarks/{satvam,train-resque}.json`, `src/eval/{metrics,evaluate,aggregate}.js`, ablation flags, Section 1 metrics in `docs/OPERATIONS_EVIDENCE.md` |
 | 13 Formats & Export | `phase-13-done` | `src/spec/parsers/{pdf,docx,openapi,spreadsheet,image}.js`, `prompts/vision_spec.md`, `src/export/dataset.js`, `tests/{spec-extra,export}.test.js` |
+| 14 Polish & Submission | `phase-14-done` | `docs/{ARCHITECTURE,OVERVIEW,VIDEO_SCRIPT}.md`, `docs/diagrams/*`, `docs/screenshots/*`, `README.md`, `LICENSE`, `src/orchestrator/errors.js`, `tests/error-polish.test.js` |
 
-### Remaining Phases (14)
-- **Phase 14 (Final):** Architecture Mermaid diagrams (`docs/ARCHITECTURE.md` + PNG/SVG exports), `docs/OVERVIEW.md`, `README.md` with screenshots & quickstart, error-handling polish, `LICENSE` & secret/git-history hygiene, video script, and ticking `docs/CHALLENGE.md` checklist.
+### Remaining Manual Submission Items
+- Deploy `main` to Infriqa Managed hosting (`docs/DEPLOY.md`) and record/upload the walkthrough video (`docs/VIDEO_SCRIPT.md`) for Unstop submission.
 
 ---
 
