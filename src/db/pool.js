@@ -12,12 +12,14 @@ let activePool = null;
  * @param {string} [explicitUrl]
  * @returns {string}
  */
-export function getDatabaseUrl(explicitUrl) {
+export function getDatabaseUrl(explicitUrl, cfg) {
   if (explicitUrl && String(explicitUrl).trim()) {
     return String(explicitUrl).trim();
   }
-  const cfg = getConfig();
-  const url = String(process.env.TEST_DATABASE_URL || cfg.databaseUrl || '').trim();
+  const resolvedCfg = cfg || getConfig();
+  const url = String(
+    process.env.TEST_DATABASE_URL || resolvedCfg.databaseUrl || '',
+  ).trim();
   if (!url) {
     throw new Error(
       'DATABASE_URL is missing. Set DATABASE_URL in .env or environment variables before connecting to Postgres.',
