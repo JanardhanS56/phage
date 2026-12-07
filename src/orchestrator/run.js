@@ -170,7 +170,11 @@ export async function submitUserAnswer(runId, answers, { db = getPool() } = {}) 
   await updateRun(runId, { status: nextStatus }, db);
   await emit(
     runId,
-    { type: 'status', role: 'orchestrator', payload: { state: 'ANSWERED', ...safeSummary } },
+    {
+      type: 'status',
+      role: 'orchestrator',
+      payload: { state: 'ANSWERED', runStatus: nextStatus, ...safeSummary },
+    },
     { db },
   );
 
@@ -189,7 +193,14 @@ async function defaultInspectPage({ url, runId, config, signal }) {
     allowPrivateTargets: config.allowPrivateTargets,
   });
 
-  const browser = await chromium.launch({ headless: config.headless });
+  const launchArgs = ['--disable-dev-shm-usage'];
+  if (process.env.NODE_ENV === 'production') {
+    launchArgs.push('--no-sandbox', '--disable-setuid-sandbox');
+  }
+  const browser = await chromium.launch({
+    headless: config.headless,
+    args: launchArgs,
+  });
   try {
     const context = await browser.newContext({
       viewport: { width: config.viewportWidth, height: config.viewportHeight },
