@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phage — Ops &amp; Reliability</title>
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+  </head>
+  <body>
+    <div id="app-header"></div>
+
+    <main class="page-shell stack">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Ops &amp; Reliability</h1>
+          <p class="page-lead">Live throughput, latency percentiles, provider/key health, circuit breakers, cost savings, and error breakdown.</p>
+        </div>
+        <div class="run-actions">
+          <a class="btn btn-secondary btn-sm" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+          <button id="ops-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <div id="ops-error" class="banner hidden" role="alert"></div>
+
+      <section class="report-kpis" aria-label="Ops KPIs">
+        <div class="stat-box"><div class="stat-label">Success Rate</div><div class="stat-value" id="ops-success">--</div></div>
+        <div class="stat-box"><div class="stat-label">Duration p50 / p95</div><div class="stat-value" id="ops-latency">--</div></div>
+        <div class="stat-box"><div class="stat-label">Cache Hit Rate</div><div class="stat-value" id="ops-cache">--</div></div>
+        <div class="stat-box"><div class="stat-label">429 Count</div><div class="stat-value" id="ops-429">0</div></div>
+        <div class="stat-box"><div class="stat-label">Queue / Active</div><div class="stat-value" id="ops-queue">0 / 0</div></div>
+        <div class="stat-box"><div class="stat-label">Est. Cost Saved</div><div class="stat-value" id="ops-saved">0%</div></div>
+      </section>
+
+      <div class="grid-new-run">
+        <section class="card" aria-label="Provider and Key Pool Health">
+          <h2 class="card-title">Provider Circuit Breakers &amp; Key Pool</h2>
+          <div id="ops-health" class="stack">
+            <p class="mono">Loading health...</p>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Browser and Runtime">
+          <h2 class="card-title">Browser &amp; Process Runtime</h2>
+          <div class="stats-grid" id="ops-runtime">
+            <div class="stat-box"><div class="stat-label">Process RSS</div><div class="stat-value" id="ops-rss">--</div></div>
+            <div class="stat-box"><div class="stat-label">Heap Used</div><div class="stat-value" id="ops-heap">--</div></div>
+            <div class="stat-box"><div class="stat-label">Max Run Concurrency</div><div class="stat-value" id="ops-run-conc">1</div></div>
+            <div class="stat-box"><div class="stat-label">Test Concurrency</div><div class="stat-value" id="ops-test-conc">2</div></div>
+          </div>
+          <h3 class="finding-title" style="margin-top: 16px;">Errors by Type</h3>
+          <div id="ops-errors-list" class="mono">None recorded.</div>
+        </section>
+      </div>
+
+      <section class="card" aria-label="LLM calls by provider, model, and key alias">
+        <h2 class="card-title">LLM Usage by Provider / Model / Key Alias</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>Model</th>
+                <th>Key Alias</th>
+                <th>Tier</th>
+                <th>Calls (OK / Fail)</th>
+                <th>Cache Hits</th>
+                <th>Tokens</th>
+              </tr>
+            </thead>
+            <tbody id="ops-llm-tbody">
+              <tr><td colspan="7" class="mono">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid-new-run">
+        <section class="card" aria-label="Runs per day">
+          <h2 class="card-title">Runs per Day</h2>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Date</th><th>Runs</th></tr></thead>
+              <tbody id="ops-daily-tbody">
+                <tr><td colspan="2" class="mono">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Recent runs diagnostics">
+          <h2 class="card-title">Recent Runs &amp; Diagnostics</h2>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Status</th><th>Mode</th><th>Created</th><th>Bundle</th></tr></thead>
+              <tbody id="ops-runs-tbody">
+                <tr><td colspan="4" class="mono">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="/js/ops.js"></script>
+  </body>
+</html>
