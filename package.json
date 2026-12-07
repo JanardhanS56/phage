@@ -1,0 +1,19 @@
+{
+  "name": "phage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Phage: an AI QA engineer that explores a website, generates tests, runs them and flags bugs.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server/index.js",
+    "dev": "node --watch src/server/index.js",
+    "test": "vitest run",
+    "migrate": "node src/db/migrate.js",
+    "models:check": "node scripts/models-check.js",
+    "eval": "node src/eval/evaluate.js",
+    "export:dataset": "node src/export/dataset.js"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

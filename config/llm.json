@@ -1,0 +1,45 @@
+{
+  "_note": "Model IDs and rate limits are PLACEHOLDERS. Run `npm run models:check` and edit this file to match what your keys can actually use. rpmPerKey is a conservative guess; tune it from each provider's dashboard.",
+  "providers": {
+    "nvidia": {
+      "baseUrl": "https://integrate.api.nvidia.com/v1",
+      "keysEnv": "NVIDIA_API_KEYS",
+      "rpmPerKey": 30
+    },
+    "openrouter": {
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "keysEnv": "OPENROUTER_API_KEYS",
+      "rpmPerKey": 15
+    },
+    "groq": {
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "keysEnv": "GROQ_API_KEYS",
+      "rpmPerKey": 25
+    }
+  },
+  "tiers": {
+    "fast": [
+      { "provider": "groq", "model": "VERIFY: small fast instruct model (e.g. an 8B class)" },
+      { "provider": "openrouter", "model": "VERIFY: a free small model" },
+      { "provider": "nvidia", "model": "VERIFY: a small NVIDIA-hosted model" }
+    ],
+    "smart": [
+      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+      { "provider": "groq", "model": "VERIFY: a 70B class model" },
+      { "provider": "openrouter", "model": "VERIFY: a strong free model" }
+    ],
+    "vision": [
+      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" }
+    ]
+  },
+  "roles": {
+    "spec_normalizer": "fast",
+    "healer": "fast",
+    "operator": "fast",
+    "planner": "smart",
+    "triage": "smart",
+    "vision_judge": "vision"
+  },
+  "escalation": { "operatorToSmartAfterFailures": 2, "invalidJsonEscalatesTier": true },
+  "temperature": { "planner": 0.2, "operator": 0.1, "healer": 0, "triage": 0, "spec_normalizer": 0 }
+}
