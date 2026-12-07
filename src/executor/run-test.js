@@ -196,6 +196,7 @@ export async function runTestCase({
   artifactsDir,
   perTestTimeoutMs = 45_000,
   allowHealing = true,
+  attempt = 1,
   askUserFn = askUser,
   signal = null,
 } = {}) {
@@ -294,9 +295,10 @@ export async function runTestCase({
       await updateTestCaseSteps(dbTestCaseId, updatedSteps, db).catch(() => {});
     }
 
+    let savedResult = null;
     if (db && dbTestCaseId) {
-      await insertResult(
-        { testCaseId: dbTestCaseId, attempt: 1, status: 'pass', durationMs, heals },
+      savedResult = await insertResult(
+        { testCaseId: dbTestCaseId, attempt, status: 'pass', durationMs, heals },
         db,
       );
     }
@@ -311,6 +313,7 @@ export async function runTestCase({
     return {
       testId,
       dbTestCaseId,
+      testResultId: savedResult?.id || null,
       status: 'pass',
       durationMs,
       heals,
@@ -334,11 +337,12 @@ export async function runTestCase({
         })
       : { evidence: { stepIndex: failedStep ?? 0, error: errorMsg }, screenshotArtifactId: null, screenshotUrl: null };
 
+    let savedFailResult = null;
     if (db && dbTestCaseId) {
-      await insertResult(
+      savedFailResult = await insertResult(
         {
           testCaseId: dbTestCaseId,
-          attempt: 1,
+          attempt,
           status: 'fail',
           durationMs,
           failedStep,
@@ -373,6 +377,7 @@ export async function runTestCase({
     return {
       testId,
       dbTestCaseId,
+      testResultId: savedFailResult?.id || null,
       status: 'fail',
       durationMs,
       failedStep,
