@@ -6,6 +6,7 @@ Built for small-to-medium websites, including ones behind a login.
 
 ## Docs (read in this order)
 - `AGENTS.md` – rules every coding agent must follow
+- `docs/HANDOFF.md` – teammate onboarding & Phase 8+ start guide
 - `docs/BASEPLAN.md` – architecture, protocols, metrics, Operate plan
 - `docs/CHALLENGE.md` – Infriqa challenge mapping, schedule, submission checklist
 - `docs/MASTER_PROMPT.md` – phase-by-phase prompts to paste into Antigravity
@@ -15,11 +16,13 @@ Built for small-to-medium websites, including ones behind a login.
 
 ## Setup
 ```
-cp .env.example .env      # add keys (comma-separated lists allowed)
-npm install
+cp .env.example .env      # or paste shared .env (never commit)
+npm ci
 npx playwright install chromium
 npm run models:check      # verify model IDs for your keys
+npm run llm:ping          # verify one live LLM JSON call
 npm run migrate           # apply db/migrations to Neon
+npm test                  # offline CI mode: DATABASE_URL=' ' LLM_MOCK=1 npm test
 npm start                 # http://localhost:8080
 ```
 
