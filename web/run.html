@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phage — Live Run</title>
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+  </head>
+  <body>
+    <div id="app-header"></div>
+
+    <main class="page-shell">
+      <div id="run-error" class="banner hidden" role="alert"></div>
+
+      <section class="run-bar" aria-label="Run summary">
+        <div class="run-meta">
+          <div class="run-url" id="run-url">Loading run...</div>
+          <div class="mono" id="run-id-line">Run ID: --</div>
+        </div>
+        <div class="run-actions">
+          <span id="run-status-badge"></span>
+          <button id="test-ask-btn" class="btn btn-secondary btn-sm" type="button">Test ask_user</button>
+          <button id="cancel-btn" class="btn btn-sm" type="button">Cancel Run</button>
+        </div>
+      </section>
+
+      <div id="pinned-ask" class="banner hidden" role="region" aria-label="Pending user prompt">
+        <div class="banner-main">
+          <span id="pinned-ask-text">User input requested</span>
+        </div>
+        <button id="open-ask-btn" class="btn btn-sm" type="button">Answer Prompt</button>
+      </div>
+
+      <div class="grid-live-run">
+        <section class="card" aria-label="Agent log">
+          <div class="page-header">
+            <h1 class="card-title">Live Agent Log</h1>
+            <span class="mono" id="stream-state">Connecting...</span>
+          </div>
+
+          <div class="chips" role="group" aria-label="Log filters">
+            <button class="chip" type="button" data-filter="all" aria-pressed="true">All</button>
+            <button class="chip" type="button" data-filter="actions" aria-pressed="false">Actions</button>
+            <button class="chip" type="button" data-filter="findings" aria-pressed="false">Findings</button>
+            <button class="chip" type="button" data-filter="llm" aria-pressed="false">LLM</button>
+            <button class="chip" type="button" data-filter="errors" aria-pressed="false">Errors</button>
+          </div>
+
+          <div id="log-console" class="log-console" tabindex="0" aria-live="polite"></div>
+        </section>
+
+        <aside class="stack">
+          <section class="card" aria-label="Run statistics">
+            <h2 class="card-title">Run Stats</h2>
+            <div class="stats-grid">
+              <div class="stat-box">
+                <div class="stat-label">Events</div>
+                <div class="stat-value" id="stat-events">0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Actions</div>
+                <div class="stat-value" id="stat-actions">0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">LLM Calls</div>
+                <div class="stat-value" id="stat-llm">0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Tokens</div>
+                <div class="stat-value" id="stat-tokens">0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Elapsed</div>
+                <div class="stat-value" id="stat-elapsed">0s</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Mode</div>
+                <div class="stat-value" id="stat-mode">--</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" aria-label="Latest screenshot">
+            <h2 class="card-title">Latest Observation</h2>
+            <div class="screenshot-frame" id="screenshot-frame">
+              <span class="mono">Waiting for browser capture...</span>
+            </div>
+            <p class="hint mono" id="observation-caption"></p>
+            <pre class="snapshot-pre hidden" id="snapshot-excerpt"></pre>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <div id="ask-backdrop" class="modal-backdrop hidden"></div>
+    <section
+      id="ask-modal"
+      class="modal-dialog hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ask-modal-title"
+    >
+      <h2 id="ask-modal-title" class="card-title">Input Requested</h2>
+      <p id="ask-question"></p>
+      <form id="ask-form">
+        <div id="ask-fields"></div>
+        <div class="run-actions">
+          <button id="ask-submit-btn" class="btn" type="submit">Submit Answer</button>
+          <button id="ask-dismiss-btn" class="btn btn-secondary" type="button">Dismiss</button>
+        </div>
+      </form>
+    </section>
+
+    <script type="module" src="/js/run.js"></script>
+  </body>
+</html>

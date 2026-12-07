@@ -13,9 +13,12 @@ import {
   createExperiment,
   createProject,
   createRun,
+  getArtifact,
   getLlmCache,
+  getMaxEventSeq,
   getProject,
   getRun,
+  getRunStats,
   insertArtifact,
   insertEvent,
   insertFinding,
@@ -24,8 +27,10 @@ import {
   insertSpec,
   insertTestCase,
   labelFinding,
+  listArtifacts,
   listEvents,
   listRuns,
+  listSpecs,
   setLlmCache,
   updateRun,
   upsertSitePage,
@@ -166,5 +171,29 @@ describe('db/repo', () => {
     expect(serializedParams).not.toContain('nvapi-1234567890ab');
     expect(serializedParams).not.toContain('sk-1234567890abcdef');
     expect(serializedParams).toContain('{{cred.user.password}}');
+  });
+
+  it('reads artifacts, specs, max event seq, and run stats', async () => {
+    const db = createMockDb({
+      onQuery: (sql) => {
+        if (sql.includes('MAX(seq)')) return { rows: [{ max_seq: 7 }] };
+        if (sql.includes('AS events')) {
+          return { rows: [{ events: 7, findings: 1, test_cases: 2, llm_calls: 3, tokens: 450 }] };
+        }
+        return { rows: [{ id: 'row-1' }] };
+      },
+    });
+
+    expect(await getArtifact('a1', db)).toEqual({ id: 'row-1' });
+    expect(await listArtifacts('r1', db)).toEqual([{ id: 'row-1' }]);
+    expect(await listSpecs('r1', db)).toEqual([{ id: 'row-1' }]);
+    expect(await getMaxEventSeq('r1', db)).toBe(7);
+    expect(await getRunStats('r1', db)).toEqual({
+      events: 7,
+      findings: 1,
+      test_cases: 2,
+      llm_calls: 3,
+      tokens: 450,
+    });
   });
 });
