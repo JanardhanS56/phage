@@ -58,6 +58,7 @@ async function loadRuns() {
             <td>
               <div class="run-actions">
                 <a class="btn btn-sm" href="/run.html?id=${encodeURIComponent(run.id)}">Open</a>
+                <a class="btn btn-secondary btn-sm" href="/report.html?id=${encodeURIComponent(run.id)}">Report</a>
                 <a class="btn btn-secondary btn-sm" href="${rerunUrl}">Re-run</a>
               </div>
             </td>
