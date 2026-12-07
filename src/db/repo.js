@@ -464,6 +464,47 @@ export async function listSpecs(runId, db = getPool()) {
   return res.rows;
 }
 
+export async function getFinding(id, db = getPool()) {
+  const res = await db.query('SELECT * FROM findings WHERE id = $1', [id]);
+  return firstRow(res);
+}
+
+export async function listFindings(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM findings WHERE run_id = $1 ORDER BY created_at ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listResultsForRun(runId, db = getPool()) {
+  const res = await db.query(
+    `SELECT tr.*, tc.local_id, tc.requirement_id, tc.title AS test_title, tc.category, tc.priority
+     FROM test_results tr
+     JOIN test_cases tc ON tc.id = tr.test_case_id
+     WHERE tc.run_id = $1
+     ORDER BY tr.created_at ASC, tr.attempt ASC`,
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listLlmCalls(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM llm_calls WHERE run_id = $1 ORDER BY created_at ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
+export async function listSitePages(runId, db = getPool()) {
+  const res = await db.query(
+    'SELECT * FROM site_pages WHERE run_id = $1 ORDER BY depth ASC, url ASC',
+    [runId],
+  );
+  return res.rows;
+}
+
 export async function getMaxEventSeq(runId, db = getPool()) {
   const res = await db.query(
     'SELECT COALESCE(MAX(seq), 0)::int AS max_seq FROM agent_events WHERE run_id = $1',
