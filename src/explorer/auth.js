@@ -231,7 +231,8 @@ export async function authenticateRole({
           );
         }
         if (turn.action.action === 'click' || turn.action.action === 'press') {
-          await page.waitForLoadState('networkidle', { timeout: 600 }).catch(() => {});
+          await page.waitForLoadState('load', { timeout: 1000 }).catch(() => {});
+          await page.waitForTimeout(50);
         }
       } catch (err) {
         consecutiveFailures += 1;

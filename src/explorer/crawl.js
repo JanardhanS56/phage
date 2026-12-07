@@ -179,7 +179,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       let response = null;
       try {
         response = await page.goto(targetNorm, { waitUntil: 'domcontentloaded', timeout: 15_000 });
-        await page.waitForLoadState('networkidle', { timeout: 600 }).catch(() => {});
+        await page.waitForLoadState('load', { timeout: 1000 }).catch(() => {});
       } catch {
         continue;
       }
