@@ -39,11 +39,12 @@ export function createRunQueue(options = {}) {
       const controller = new AbortController();
       const runner = getRunner();
 
+      const resolvedDb = db || options.db;
       const promise = Promise.resolve()
         .then(() =>
           runner(runId, {
             signal: controller.signal,
-            db: getDb(db),
+            ...(resolvedDb ? { db: resolvedDb } : {}),
             ...(config || options.config ? { config: config || options.config } : {}),
           }),
         )

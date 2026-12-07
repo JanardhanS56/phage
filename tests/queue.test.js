@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetConfig } from '../src/config.js';
+import { closePool } from '../src/db/pool.js';
 import { resetEventState } from '../src/orchestrator/events.js';
 import { createRunQueue } from '../src/server/queue.js';
 
@@ -11,7 +13,18 @@ function createDeferred() {
 }
 
 describe('server/queue', () => {
-  it('enforces MAX_CONCURRENT_RUNS and runs queued items FIFO', async () => {
+  const originalDb = process.env.DATABASE_URL;
+
+  afterEach(async () => {
+    resetConfig();
+    await closePool();
+    if (originalDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDb;
+  });
+
+  it('enforces MAX_CONCURRENT_RUNS and runs queued items FIFO without requiring DB', async () => {
+    delete process.env.DATABASE_URL;
+    resetConfig();
     const started = [];
     const gates = {
       r1: createDeferred(),
