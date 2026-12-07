@@ -1,0 +1,22 @@
+{
+  "name": "satvam",
+  "url": "https://satvam.vercel.app/",
+  "specPath": "benchmarks/specs/satvam.md",
+  "roles": [],
+  "knownIssues": [
+    {
+      "id": "KI-1",
+      "description": "Exposed API key string in client JS bundle",
+      "detector": "secret_leak",
+      "keywords": ["secret", "api key", "gsk_", "exposed"],
+      "detectableBlackBox": "yes"
+    },
+    {
+      "id": "KI-2",
+      "description": "Accessibility serious color contrast violation on page elements",
+      "detector": "axe",
+      "keywords": ["contrast", "accessibility", "axe"],
+      "detectableBlackBox": "yes"
+    }
+  ]
+}
