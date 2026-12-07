@@ -193,7 +193,9 @@ export function computeRunMetrics(runData = {}) {
   const startedMs = run.started_at ? new Date(run.started_at).getTime() : null;
   const finishedMs = run.finished_at ? new Date(run.finished_at).getTime() : null;
   const wallTimeMs =
-    startedMs && finishedMs ? Math.max(0, finishedMs - startedMs) : Number(run.summary?.durationMs ?? 0);
+    startedMs !== null && finishedMs !== null
+      ? Math.max(0, finishedMs - startedMs)
+      : Number(run.summary?.durationMs ?? 0);
   const costUnits = Number((smartTokens + fastTokens * 0.25).toFixed(1));
 
   return {
