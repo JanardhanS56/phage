@@ -7,8 +7,10 @@ import { getPool } from '../db/pool.js';
 import {
   createRun,
   getArtifact,
+  getFinding,
   getRun,
   getRunStats,
+  labelFinding,
   listArtifacts,
   listEvents,
   listRuns,
@@ -19,6 +21,9 @@ import {
   submitUserAnswer,
   triggerTestAsk,
 } from '../orchestrator/run.js';
+import { assembleReportData } from '../report/build.js';
+import { renderHtmlReport } from '../report/templates/html.js';
+import { renderMarkdownReport } from '../report/templates/markdown.js';
 import { rateLimitRuns } from '../security/ratelimit.js';
 import { assertSafeNavigationChain, SsrfError } from '../security/ssrf.js';
 import { ingestAndSaveSpecs } from '../spec/ingest.js';
@@ -383,6 +388,75 @@ export function registerRoutes(app, deps = {}) {
 
       res.setHeader('Content-Type', contentTypeForPath(targetPath));
       return res.sendFile(targetPath);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs/:id/report', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const db = getDb();
+      const run = await getRun(id, db);
+      if (!run) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+
+      const report = await assembleReportData(id, { db });
+      const format = String(req.query.format || '').toLowerCase();
+      if (format === 'md' || format === 'markdown') {
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-report-${id}.md"`);
+        return res.status(200).send(renderMarkdownReport(report));
+      }
+      if (format === 'html') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-report-${id}.html"`);
+        return res.status(200).send(renderHtmlReport(report));
+      }
+      if (format === 'json') {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-report-${id}.json"`);
+        return res.status(200).send(JSON.stringify(report, null, 2));
+      }
+
+      return res.status(200).json(report);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  const LabelFindingSchema = z.object({
+    humanLabel: z.enum(['true_bug', 'false_positive', 'bad_test', 'duplicate']),
+    humanNote: z.string().max(2000).optional().nullable(),
+  });
+
+  app.patch('/api/findings/:id', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const body = req.body || {};
+      const parsed = LabelFindingSchema.safeParse({
+        humanLabel: body.humanLabel ?? body.human_label,
+        humanNote: body.humanNote ?? body.human_note ?? null,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0]?.message || 'Invalid finding label payload',
+        });
+      }
+
+      const db = getDb();
+      const existing = await getFinding(id, db);
+      if (!existing) {
+        return res.status(404).json({ error: 'Finding not found' });
+      }
+
+      const updated = await labelFinding(id, parsed.data, db);
+      return res.status(200).json({ finding: updated });
     } catch (err) {
       return next(err);
     }
