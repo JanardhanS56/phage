@@ -434,7 +434,7 @@ describe('LLM router', () => {
     });
     expect(res.mock).toBe(true);
     expect(res.provider).toBe('mock');
-    expect(Array.isArray(res.data.testCases)).toBe(true);
+    expect(Array.isArray(res.data.tests)).toBe(true);
     expect(db.llmCalls[0].skills.map((s) => s.name)).toEqual(
       expect.arrayContaining(['assertion-writing', 'form-testing', 'login-flow']),
     );
