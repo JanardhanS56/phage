@@ -1,6 +1,6 @@
-# Phage – Developer Handoff Guide (Start at Phase 13)
+# Phage – Developer Handoff Guide (Start at Phase 14)
 
-Current checkpoint on `main`: **`phase-12-done`** (Phases `0`–`12` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `21` test files, `72` tests passing offline, plus live Neon Postgres + LLM verification).
+Current checkpoint on `main`: **`phase-13-done`** (Phases `0`–`13` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `23` test files, `78` tests passing offline; note live Neon Postgres DNS on this device returned `RCODE_REFUSED`, documented in `docs/PROGRESS.md`).
 
 ---
 
@@ -19,7 +19,7 @@ Current checkpoint on `main`: **`phase-12-done`** (Phases `0`–`12` + `3.5` com
    ```powershell
    $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
    ```
-   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `21 passed (21)` test files, `72 passed (72)` tests.
+   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `23 passed (23)` test files, `78 passed (78)` tests.
 4. For any live DB or provider verification, use the real Neon Postgres DB from `.env` (`npm run migrate` is idempotent; `npm run models:check` checks `config/llm.json`).
 
 ---
@@ -42,9 +42,9 @@ Current checkpoint on `main`: **`phase-12-done`** (Phases `0`–`12` + `3.5` com
 | 10 Triage & Report | `phase-10-done` | `src/triage/triage.js`, `src/report/{build.js,templates/{markdown,html}.js}`, `web/report.html`, `PATCH /api/findings/:id` |
 | 11 Operate | `phase-11-done` | `src/ops/{metrics,diagnostics}.js`, `web/ops.html`, `/metrics`, `/api/ops/summary`, `/api/runs/:id/diagnostics`, `docs/OPERATIONS_EVIDENCE.md` |
 | 12 Eval & Evidence | `phase-12-done` | `benchmarks/{satvam,train-resque}.json`, `src/eval/{metrics,evaluate,aggregate}.js`, ablation flags, Section 1 metrics in `docs/OPERATIONS_EVIDENCE.md` |
+| 13 Formats & Export | `phase-13-done` | `src/spec/parsers/{pdf,docx,openapi,spreadsheet,image}.js`, `prompts/vision_spec.md`, `src/export/dataset.js`, `tests/{spec-extra,export}.test.js` |
 
-### Remaining Phases (13–14)
-- **Phase 13 (Next – Optional per `docs/CHALLENGE.md`):** Extra spec parsers (`.pdf`, `.docx`, OpenAPI `.json`/`.yaml`, `.csv`/`.xlsx`, mockup images via `vision_judge`) + `src/export/dataset.js` (`npm run export:dataset`).
+### Remaining Phases (14)
 - **Phase 14 (Final):** Architecture Mermaid diagrams (`docs/ARCHITECTURE.md` + PNG/SVG exports), `docs/OVERVIEW.md`, `README.md` with screenshots & quickstart, error-handling polish, `LICENSE` & secret/git-history hygiene, video script, and ticking `docs/CHALLENGE.md` checklist.
 
 ---
