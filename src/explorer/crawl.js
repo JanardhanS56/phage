@@ -249,7 +249,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
         }
       }
 
-      const pageFindings = await collectFindings(page, options.detectorOptions);
+      const pageFindings = options.noPassive ? [] : await collectFindings(page, options.detectorOptions);
       allFindings.push(...pageFindings);
 
       const finalNorm = normalizeUrl(finalUrl, finalUrl, baseOrigin);

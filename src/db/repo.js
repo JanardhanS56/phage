@@ -39,6 +39,9 @@ export async function createExperiment(
   const res = await db.query(
     `INSERT INTO experiments (name, hypothesis, notes)
      VALUES ($1, $2, $3)
+     ON CONFLICT (name) DO UPDATE SET
+       hypothesis = COALESCE(EXCLUDED.hypothesis, experiments.hypothesis),
+       notes = COALESCE(EXCLUDED.notes, experiments.notes)
      RETURNING *`,
     [redactText(name), redactText(hypothesis), redactText(notes)],
   );
@@ -349,6 +352,14 @@ export async function labelFinding(
      WHERE id = $3
      RETURNING *`,
     [humanLabel, redactText(humanNote), id],
+  );
+  return firstRow(res);
+}
+
+export async function updateFindingMatch(id, matchedBugId, db = getPool()) {
+  const res = await db.query(
+    'UPDATE findings SET matched_bug_id = $1 WHERE id = $2 RETURNING *',
+    [matchedBugId, id],
   );
   return firstRow(res);
 }

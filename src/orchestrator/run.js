@@ -218,6 +218,9 @@ export async function executeRun(
 
     const effectiveLlmOpts = {
       mock: Boolean(config.llmMock),
+      ...(run.config?.forceTier ? { forceTier: run.config.forceTier } : {}),
+      ...(run.config?.skipCache ? { skipCache: true } : {}),
+      ...(run.config?.useSkills === false ? { noSkills: true } : {}),
       ...llmOptions,
     };
 
@@ -348,6 +351,7 @@ export async function executeRun(
         crawl = await crawlSite(exploreCtx.context, run.url, {
           runId,
           maxPages,
+          noPassive: Boolean(run.config?.noPassive),
           vault,
           guards,
           db,
@@ -442,6 +446,7 @@ export async function executeRun(
           vault,
           guards,
           config,
+          allowHealing: run.config?.noHeal ? false : run.config?.allowHealing !== false,
           db,
           llmOptions: effectiveLlmOpts,
           signal,

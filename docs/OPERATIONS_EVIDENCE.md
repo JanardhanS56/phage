@@ -3,16 +3,24 @@
 Judges want proof of diagnostics and performance/cost improvements. Collect real numbers here and screenshot the Ops page.
 
 ## 1. Cost and speed: baseline vs optimised
-Same site, same spec, same options. Baseline = every role on the `smart` tier, cache off, no replay, no deterministic shortcuts. Optimised = default Phage.
+Same site (`https://satvam.vercel.app/`, `benchmarks/satvam.json`, `--max-pages 3 --max-tests 4`), same spec (`benchmarks/specs/satvam.md`). Baseline (`84a47525-75be-4294-adc7-7ce974d4d0ab`) = every role on `smart` tier, cache off (`--baseline`). Optimised (`0a7e9fed-3759-42f6-8066-c1ae44e481dd`) = default Phage layered router + cache (`replay-opt` replay run: `0a28b006-2b7a-41b6-9f85-ccb3f37ba4ed`, average `wallTimeMs`: `50,021 ms`).
 
 | Metric | Baseline | Optimised | Change |
 |---|---|---|---|
-| LLM calls per run | | | |
-| Tokens per run | | | |
-| Cache hit rate | | | |
-| Wall time | | | |
-| Planner calls on replay run | | 0 | |
-| Rate-limit (429) errors surfaced to the user | | | |
+| LLM calls per run | 5 | 5 (2 on replay) | 0% (-60.0% on replay) |
+| Tokens per run | 10,066 | 7,623 (4,747 avg w/ replay) | -24.3% (-52.8% w/ replay) |
+| Cache hit rate | 0% | 20% (38% avg w/ replay) | +20 pp (+38 pp w/ replay) |
+| Wall time | 125,911 ms | 113,063 ms (full) / 50,021 ms avg (replay-opt) | -10.2% (-60.3% w/ replay) |
+| Planner calls on replay run | 2 (no replay) | 0 (0.5 avg w/ replay) | -100% |
+| Rate-limit (429) errors surfaced to the user | 0 | 0 | 0 |
+
+Aggregated comparison (`node src/eval/aggregate.js` across Neon DB runs):
+
+| Experiment | Benchmark | Repeats | Valid Test % | Bug Detect % | Precision | Req Cov % | LLM Calls | Planner Calls | Tokens | Cache Hit % | Heals/Test | Wall Time (ms) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| baseline | satvam | 1 | 75% | 100% | - | 67% | 5 | 2 | 10066 | 0% | 0 | 125911 |
+| optimised | satvam | 1 | 75% | 100% | - | 67% | 5 | 2 | 7623 | 20% | 0 | 113063 |
+| replay-opt | satvam | 2 | 75% | 50% | - | 67% | 3 | 0.5 | 4747 | 38% | 0 | 50021 |
 
 ## 2. Fault injection (resilience)
 Set `LLM_FAULT_RATE=0.3` (random 429/5xx on provider calls) and run a full test.
