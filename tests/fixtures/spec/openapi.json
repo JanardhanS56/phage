@@ -1,0 +1,30 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Profile API", "version": "1.0.0" },
+  "paths": {
+    "/api/profile": {
+      "patch": {
+        "tags": ["Profile"],
+        "summary": "Update display name",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["displayName"],
+                "properties": {
+                  "displayName": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Profile updated" },
+          "400": { "description": "Validation failed" }
+        }
+      }
+    }
+  }
+}

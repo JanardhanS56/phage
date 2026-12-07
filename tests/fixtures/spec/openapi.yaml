@@ -1,0 +1,49 @@
+openapi: 3.0.3
+info:
+  title: Shop API
+  version: 1.0.0
+paths:
+  /api/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Authenticate user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Returns session token
+        '401':
+          description: Invalid credentials
+  /api/orders:
+    get:
+      tags:
+        - Orders
+      summary: List user orders
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order list returned
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+        password:
+          type: string
