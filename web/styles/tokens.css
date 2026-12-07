@@ -1,0 +1,20 @@
+/* Phage design tokens. The ONLY place colours are defined.
+   Ratio: pale yellow 60% (backgrounds) / black 30% (text, header, buttons, borders, icons, log console) / white 10% (cards, inputs). */
+:root {
+  --yellow: #FFF3B0;        /* 60% */
+  --yellow-soft: #FFF8D1;   /* tint of yellow: subtle panels */
+  --yellow-deep: #FFE98A;   /* tint of yellow: hover / selected */
+  --black: #111111;         /* 30% */
+  --white: #FFFFFF;         /* 10% */
+
+  --bg: var(--yellow);
+  --ink: var(--black);
+  --paper: var(--white);
+
+  --border: 2px solid var(--ink);
+  --radius: 10px;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+/* Rules: hover = invert (black <-> yellow). Focus ring = 3px black outline with 2px offset.
+   Status uses icon shape + text, never colour alone. Icons: inline SVG, stroke currentColor, 2px, rounded. */
