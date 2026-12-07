@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phage — New QA Run</title>
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+  </head>
+  <body>
+    <div id="app-header"></div>
+
+    <main class="page-shell">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Start a QA Run</h1>
+          <p class="page-lead">Point Phage at a target URL, optionally attach a spec, and watch the live run.</p>
+        </div>
+      </div>
+
+      <div id="form-error" class="banner hidden" role="alert"></div>
+
+      <div class="grid-new-run">
+        <form id="new-run-form" class="card" novalidate>
+          <div class="field">
+            <label class="label" for="url">Target URL</label>
+            <input
+              class="input"
+              id="url"
+              name="url"
+              type="url"
+              required
+              placeholder="https://example.com"
+              autocomplete="url"
+            />
+            <p class="hint">Must be an http:// or https:// site you are authorized to test.</p>
+          </div>
+
+          <div class="field">
+            <label class="label" for="specText">Specification (optional)</label>
+            <textarea
+              class="textarea"
+              id="specText"
+              name="specText"
+              placeholder="Paste user stories, markdown requirements, or Gherkin scenarios..."
+            ></textarea>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label class="label" for="specFiles">Upload spec files (optional)</label>
+              <input
+                class="input"
+                id="specFiles"
+                name="specFiles"
+                type="file"
+                multiple
+                accept=".md,.txt,.feature,.json,.yaml,.yml,.csv"
+              />
+            </div>
+
+            <div class="field">
+              <label class="label" for="maxPages">Max pages</label>
+              <input
+                class="input"
+                id="maxPages"
+                name="maxPages"
+                type="number"
+                min="1"
+                max="200"
+                value="40"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label" for="notes">Notes (optional)</label>
+            <input
+              class="input"
+              id="notes"
+              name="notes"
+              type="text"
+              maxlength="500"
+              placeholder="Focus areas, test account hints (no passwords here)"
+            />
+          </div>
+
+          <div class="checkbox-list">
+            <label class="checkbox-item">
+              <input id="allowDestructive" name="allowDestructive" type="checkbox" />
+              <span>Allow destructive actions (delete, cancel, checkout)</span>
+            </label>
+
+            <label class="checkbox-item">
+              <input id="consentTraining" name="consentTraining" type="checkbox" />
+              <span>Consent to include redacted trajectories from this run in dataset exports</span>
+            </label>
+
+            <label class="checkbox-item">
+              <input id="authorizationConfirmed" name="authorizationConfirmed" type="checkbox" required />
+              <span><strong>I own this site or have explicit permission to test it</strong> (required)</span>
+            </label>
+          </div>
+
+          <button id="submit-btn" class="btn" type="submit">Start QA Run</button>
+        </form>
+
+        <aside class="stack">
+          <section class="card-soft">
+            <h2 class="card-title">How Phage runs</h2>
+            <ol class="muted-list">
+              <li>Deterministic browser inspection runs first (snapshots, passive checks).</li>
+              <li>Live events stream over SSE and persist to Postgres for refresh recovery.</li>
+              <li>Credentials entered in <span class="mono">ask_user</span> prompts stay in memory only.</li>
+            </ol>
+          </section>
+
+          <section class="card-soft">
+            <h2 class="card-title">Safety defaults</h2>
+            <ul class="muted-list">
+              <li>Same-origin navigation only.</li>
+              <li>Destructive buttons require confirmation unless enabled.</li>
+              <li>All logs and DB writes pass through <span class="mono">redact()</span>.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <script type="module" src="/js/new-run.js"></script>
+  </body>
+</html>
