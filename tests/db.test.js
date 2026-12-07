@@ -31,6 +31,7 @@ import {
   listEvents,
   listRuns,
   listSpecs,
+  markStaleRunsInterrupted,
   setLlmCache,
   updateRun,
   upsertSitePage,
@@ -195,5 +196,6 @@ describe('db/repo', () => {
       llm_calls: 3,
       tokens: 450,
     });
+    expect(await markStaleRunsInterrupted(db)).toEqual([{ id: 'row-1' }]);
   });
 });

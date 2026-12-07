@@ -477,3 +477,15 @@ export async function getRunStats(runId, db = getPool()) {
     }
   );
 }
+
+export async function markStaleRunsInterrupted(db = getPool()) {
+  const res = await db.query(
+    `UPDATE runs
+     SET status = 'failed',
+         finished_at = COALESCE(finished_at, NOW()),
+         summary = COALESCE(summary, '{}'::jsonb) || '{"error":"interrupted by server restart"}'::jsonb
+     WHERE status IN ('running', 'waiting_user')
+     RETURNING id`,
+  );
+  return res.rows;
+}

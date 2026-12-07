@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { getConfig, safeConfigSummary } from '../config.js';
 import { closePool } from '../db/pool.js';
 import { redact } from '../db/redact.js';
+import { markStaleRunsInterrupted } from '../db/repo.js';
 import { logger, setRedactor } from '../logger.js';
 import {
   createPasscodeMiddleware,
@@ -64,11 +65,30 @@ export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
   return app;
 }
 
+export async function recoverStaleRuns(db) {
+  try {
+    const rows = await markStaleRunsInterrupted(db);
+    if (rows.length > 0) {
+      logger.warn('Marked stale runs as failed after restart', {
+        count: rows.length,
+        runIds: rows.map((r) => r.id),
+      });
+    }
+    return rows;
+  } catch (err) {
+    logger.warn('Stale run recovery skipped', { error: err });
+    return [];
+  }
+}
+
 /**
  * Start the HTTP server and wire graceful shutdown handlers.
  * @param {ReturnType<typeof getConfig>} [config]
  */
 export function startServer(config = getConfig()) {
+  if (config.databaseUrl) {
+    void recoverStaleRuns();
+  }
   const app = createApp();
   const server = app.listen(config.port, () => {
     logger.info('Phage server listening', safeConfigSummary(config));
