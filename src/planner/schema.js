@@ -221,6 +221,7 @@ export function validateTestSuite(rawSuite) {
       dropped.push({
         index: i,
         id: raw?.id || raw?.localId || `index-${i}`,
+        requirementId: raw?.requirementId || null,
         title: raw?.title || null,
         reason: res.error,
       });
