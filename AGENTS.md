@@ -18,3 +18,14 @@ Read `docs/BASEPLAN.md` and `docs/PROGRESS.md` before doing anything.
 13. The project must be runnable after every phase (`npm test` green, server starts).
 14. Keep modules small and single-purpose. If something is ambiguous, ask the user instead of guessing.
 15. Do not invent model names or provider limits. Read them from `config/llm.json`; verify with `npm run models:check`.
+
+## Git workflow
+- One branch per phase from an up-to-date main: `phase-<N>-<short-name>` (e.g. `phase-1-database`).
+- Micro-commits: one logical change per commit (a module, a test file, a doc update). If a commit touches unrelated things or exceeds roughly 150 changed lines, split it.
+- Commit as soon as a unit works and its tests pass. Never commit a red `npm test`.
+- Message format (Conventional Commits): `type(scope): summary` with types `feat`, `fix`, `test`, `docs`, `chore`, `refactor`, `ci`. Example: `feat(llm): add key pool with 429 cooldown`. Body optional, one or two lines on why.
+- Push after every commit, or at least every 3 commits. If a push fails, stop and tell the user.
+- Before every commit run `git status` and `git diff --staged`; make sure no secrets, `.env`, `data/`, `reports/`, `node_modules` or API keys are staged. The repo will be public.
+- End of phase: update `docs/PROGRESS.md` (done / how to run / new dependencies / known gaps), commit it, push the branch, merge into `main` with `--no-ff` (or open a PR if asked), tag `phase-<N>-done`, push `main` and the tag.
+- Never force-push, rewrite history, or delete branches/tags without asking the user.
+- If you break something, fix it with a new commit (`fix(...)` or `revert`), do not hide it.
