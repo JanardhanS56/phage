@@ -47,3 +47,9 @@ Agent: append one entry per completed phase.
 - How to run: `npm test` (12 files, 38 tests passing with `DATABASE_URL=' ' LLM_MOCK='1'`); `npm start`.
 - New dependencies: None.
 - Known gaps: Live Infriqa deployment remains deferred until core agent phases are complete.
+
+## Phase 4 – LLM router and skills loader (2026-12-07)
+- Done: Implemented `src/llm/providers.js` (OpenAI SDK clients per provider base URL, multimodal message builder, `GET /models` listing), `src/llm/keypool.js` (per-key RPM token bucket, round-robin, `Retry-After` cooldowns, non-enumerable key values with `provider#N` aliases), `src/llm/json.js` (fence stripping, Zod validation, single repair prompt), `src/llm/cache.js` (`sha256` cache via `llm_cache` with offline memory fallback), `src/llm/budget.js` (per-run call/token limits and `BudgetExceeded`), `src/llm/skills.js` (loads `skills/*.md` frontmatter and selects context-relevant skills), and `src/llm/router.js` (`complete()` with cache, `LLM_MOCK=1` fixtures in `tests/fixtures/llm/*.json`, key rotation, cross-provider fallback, JSON repair retry, `fast`→`smart` escalation, provider circuit breaker, `LLM_FAULT_RATE` injection, redacted `llm_calls` persistence, and `llm_call` events). Implemented `scripts/models-check.js` and `scripts/llm-ping.js`, verified live models across NVIDIA, OpenRouter, and Groq, updated `config/llm.json`, and added 9 unit tests in `tests/llm.test.js`.
+- How to run: `npm test` (13 files, 47 tests passing, including CI mode `DATABASE_URL=' ' LLM_MOCK='1' npm test`); with live keys in `.env`, run `npm run models:check` and `node scripts/llm-ping.js`.
+- New dependencies: None (uses existing `openai` and `zod`).
+- Known gaps: Only `groq#1` (`openai/gpt-oss-20b`) and `nvidia#1` (`nvidia/nemotron-3.5-super-vl-120b-a12b`) were invoked via `llm-ping.js` (all 3 provider keys passed `models:check`); `openrouter` chat completion and `vision` image payloads remain to be exercised in Phase 7+/10.
