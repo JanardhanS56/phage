@@ -19,7 +19,9 @@ import { crawlSite } from '../explorer/crawl.js';
 import { buildSiteMap } from '../explorer/sitemap.js';
 import { logger } from '../logger.js';
 import { generatePlan } from '../planner/plan.js';
+import { buildReports } from '../report/build.js';
 import { assertSafeTargetUrl } from '../security/ssrf.js';
+import { triageFailures } from '../triage/triage.js';
 import {
   askUser,
   clearRunVault,
@@ -274,12 +276,48 @@ export async function executeRun(
         signal,
       });
 
+      state = await transition(runId, STATES.TRIAGE, {
+        fromState: state,
+        role: 'triage',
+        message: 'Triaging replay failures',
+        db,
+      });
+
+      const triageRes = await triageFailures({
+        runId,
+        results: execRes.results,
+        testCases: replayCases,
+        requirements: [],
+        passiveFindings: [],
+        browser,
+        baseUrl: run.url,
+        roleStorageStates,
+        vault,
+        guards,
+        config,
+        db,
+        llmOptions: effectiveLlmOpts,
+        signal,
+      });
+
+      state = await transition(runId, STATES.REPORT, {
+        fromState: state,
+        role: 'orchestrator',
+        message: 'Building QA reports',
+        db,
+      });
+
+      const reportOut = await buildReports(runId, { db, config, vault });
+
       summary = {
         mode: 'replay',
         replayOf: run.replay_of,
         finalUrl: obs.finalUrl,
         title: obs.title,
         ...execRes.summary,
+        findingsCount: triageRes.counts.total,
+        triage: triageRes.counts,
+        reportArtifacts: reportOut.artifacts.map((a) => ({ kind: a.kind, id: a.id, url: a.url })),
       };
     } else {
       const specRows = await listSpecs(runId, db);
@@ -337,12 +375,20 @@ export async function executeRun(
       });
 
       if (run.mode === 'explore_only') {
+        state = await transition(runId, STATES.REPORT, {
+          fromState: state,
+          role: 'orchestrator',
+          message: 'Building QA reports',
+          db,
+        });
+        const reportOut = await buildReports(runId, { db, config, vault });
         summary = {
           mode: 'explore_only',
           finalUrl: obs.finalUrl,
           title: obs.title,
           pagesVisited: crawl.pages.length,
           findingsCount: crawl.findings.length,
+          reportArtifacts: reportOut.artifacts.map((a) => ({ kind: a.kind, id: a.id, url: a.url })),
         };
       } else {
         state = await transition(runId, STATES.PLAN, {
@@ -392,13 +438,52 @@ export async function executeRun(
           signal,
         });
 
+        throwIfAborted(signal);
+
+        state = await transition(runId, STATES.TRIAGE, {
+          fromState: state,
+          role: 'triage',
+          message: 'Triaging failures and merging passive findings',
+          db,
+        });
+
+        const triageRes = await triageFailures({
+          runId,
+          results: execRes.results,
+          testCases,
+          requirements: plan.requirements,
+          passiveFindings: crawl.findings,
+          browser,
+          baseUrl: run.url,
+          roleStorageStates,
+          vault,
+          guards,
+          config,
+          db,
+          llmOptions: effectiveLlmOpts,
+          signal,
+        });
+
+        throwIfAborted(signal);
+
+        state = await transition(runId, STATES.REPORT, {
+          fromState: state,
+          role: 'orchestrator',
+          message: 'Building QA reports',
+          db,
+        });
+
+        const reportOut = await buildReports(runId, { db, config, vault });
+
         summary = {
           mode: run.mode || 'full',
           finalUrl: obs.finalUrl,
           title: obs.title,
           pagesVisited: crawl.pages.length,
-          findingsCount: crawl.findings.length,
           ...execRes.summary,
+          findingsCount: triageRes.counts.total,
+          triage: triageRes.counts,
+          reportArtifacts: reportOut.artifacts.map((a) => ({ kind: a.kind, id: a.id, url: a.url })),
         };
       }
     }
