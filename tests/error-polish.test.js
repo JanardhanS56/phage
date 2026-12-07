@@ -1,0 +1,174 @@
+import http from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chromium } from 'playwright';
+import { crawlSite } from '../src/explorer/crawl.js';
+import { createKeyPool } from '../src/llm/keypool.js';
+import { complete, resetCircuitBreakers } from '../src/llm/router.js';
+import {
+  classifyNavigationError,
+  detectBotBlockSignals,
+  getMissingLlmKeysStatus,
+} from '../src/orchestrator/errors.js';
+import { resetEventState } from '../src/orchestrator/events.js';
+import { createApp } from '../src/server/index.js';
+import { resetRateLimiters } from '../src/security/ratelimit.js';
+
+describe('Phase 14 – Error handling polish and UI banners', () => {
+  const cleanups = [];
+
+  afterEach(async () => {
+    resetCircuitBreakers();
+    resetRateLimiters();
+    resetEventState();
+    while (cleanups.length) await cleanups.pop()();
+  });
+
+  it('classifies unreachable URLs, TLS certificate errors, and bot-block interstitials cleanly', () => {
+    const unreachable = classifyNavigationError(
+      new Error('page.goto: net::ERR_NAME_NOT_RESOLVED at https://missing.invalid/'),
+      { url: 'https://missing.invalid/' },
+    );
+    expect(unreachable?.kind).toBe('unreachable');
+    expect(unreachable?.message).toContain('Target URL is unreachable');
+
+    const tls = classifyNavigationError(
+      new Error('page.goto: net::ERR_CERT_AUTHORITY_INVALID at https://badssl.test/'),
+      { url: 'https://badssl.test/' },
+    );
+    expect(tls?.kind).toBe('tls_error');
+    expect(tls?.message).toContain('TLS/SSL certificate error');
+
+    const bot = detectBotBlockSignals({
+      statusCode: 403,
+      title: 'Just a moment...',
+      bodyText: 'Checking your browser before accessing this site (cf-turnstile)',
+    });
+    expect(bot.blocked).toBe(true);
+    expect(bot.reason).toContain('anti-bot challenge');
+  });
+
+  it('records bot_blocked finding & warning during crawlSite without crashing', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(403, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<html><head><title>Just a moment...</title></head><body>Checking your browser before accessing</body></html>');
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    cleanups.push(() => new Promise((r) => server.close(r)));
+
+    const events = [];
+    const db = {
+      query: vi.fn(async (sql, params = []) => {
+        if (sql.includes('MAX(seq)')) return { rows: [{ max_seq: events.length }] };
+        if (sql.includes('INSERT INTO agent_events')) {
+          const row = { seq: params[1], type: params[2], role: params[3], payload: JSON.parse(params[4]) };
+          events.push(row);
+          return { rows: [row] };
+        }
+        return { rows: [{ id: 'row-1' }] };
+      }),
+    };
+
+    const browser = await chromium.launch({ headless: true });
+    cleanups.push(() => browser.close());
+
+    const result = await crawlSite(browser, baseUrl, {
+      runId: '77777777-7777-4777-8777-000000000001',
+      maxPages: 2,
+      allowPrivateTargets: true,
+      autoAuth: false,
+      db,
+    });
+
+    expect(result.findings.some((f) => f.detector === 'bot_block')).toBe(true);
+    expect(events.some((e) => e.type === 'warning' && e.payload?.kind === 'bot_blocked')).toBe(true);
+  });
+
+  it('exposes /api/system/status missing-keys warning without secrets and emits RATE_LIMITED status when all keys cool down', async () => {
+    const statusWarn = getMissingLlmKeysStatus({
+      nvidiaApiKeys: [],
+      openrouterApiKeys: [],
+      groqApiKeys: [],
+      llmMock: false,
+    });
+    expect(statusWarn.needsKeyWarning).toBe(true);
+
+    const statusOk = getMissingLlmKeysStatus({
+      nvidiaApiKeys: ['nvapi-secret-do-not-expose'],
+      openrouterApiKeys: [],
+      groqApiKeys: [],
+      llmMock: false,
+    });
+    expect(statusOk.needsKeyWarning).toBe(false);
+    expect(statusOk.configuredProviders).toEqual(['nvidia']);
+    expect(JSON.stringify(statusOk)).not.toContain('nvapi-secret');
+
+    const app = createApp({
+      routeDeps: {
+        config: {
+          nvidiaApiKeys: [],
+          openrouterApiKeys: [],
+          groqApiKeys: [],
+          llmMock: false,
+          accessPasscode: '',
+          rateLimitRunsPerHour: 20,
+          maxPagesPerRun: 40,
+          artifactsDir: './data/test-status',
+          allowPrivateTargets: true,
+        },
+      },
+    });
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    cleanups.push(() => new Promise((r) => server.close(r)));
+
+    const res = await fetch(`${baseUrl}/api/system/status`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.needsKeyWarning).toBe(true);
+    expect(body.message).toContain('No LLM API keys');
+
+    // Rate-limited waiting event test
+    const events = [];
+    const db = {
+      query: vi.fn(async (sql, params = []) => {
+        if (sql.includes('MAX(seq)')) return { rows: [{ max_seq: events.length }] };
+        if (sql.includes('INSERT INTO agent_events')) {
+          const row = { seq: params[1], type: params[2], role: params[3], payload: JSON.parse(params[4]) };
+          events.push(row);
+          return { rows: [row] };
+        }
+        return { rows: [] };
+      }),
+    };
+
+    const keyPool = createKeyPool({ keysByProvider: { groq: ['gsk_dummy1234567890'] } });
+    keyPool.markCooldown('groq', 'groq#1', 15_000);
+    const llmConfig = {
+      providers: { groq: { baseUrl: 'https://example.invalid/v1', keysEnv: 'GROQ_API_KEYS', rpmPerKey: 25 } },
+      tiers: { fast: [{ provider: 'groq', model: 'test-fast' }] },
+      roles: { explorer: 'fast' },
+      temperature: {},
+    };
+
+    await expect(
+      complete({
+        runId: '77777777-7777-4777-8777-000000000002',
+        role: 'explorer',
+        user: 'test',
+        mock: false,
+        skipCache: true,
+        keyPool,
+        llmConfig,
+        db,
+        clientFactory: () => ({}),
+      }),
+    ).rejects.toMatchObject({ code: 'ALL_PROVIDERS_RATE_LIMITED' });
+
+    const rateEvt = events.find((e) => e.type === 'status' && e.payload?.state === 'RATE_LIMITED');
+    expect(rateEvt).toBeDefined();
+    expect(rateEvt.payload.message).toContain('rate-limited');
+  });
+});

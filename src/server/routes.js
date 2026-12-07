@@ -18,6 +18,7 @@ import {
 } from '../db/repo.js';
 import { getRunDiagnostics } from '../ops/diagnostics.js';
 import { getOpsSummary, getPrometheusMetrics } from '../ops/metrics.js';
+import { getMissingLlmKeysStatus } from '../orchestrator/errors.js';
 import {
   getPendingAsk,
   submitUserAnswer,
@@ -498,6 +499,11 @@ export function registerRoutes(app, deps = {}) {
     } catch (err) {
       return next(err);
     }
+  });
+
+  app.get('/api/system/status', (_req, res) => {
+    const status = getMissingLlmKeysStatus(getCfg());
+    return res.status(200).json({ ok: true, ...status });
   });
 
   app.get('/api/ops/summary', async (_req, res, next) => {
