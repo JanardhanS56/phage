@@ -18,6 +18,7 @@ const runUrlEl = document.getElementById('run-url');
 const runIdLineEl = document.getElementById('run-id-line');
 const statusBadgeEl = document.getElementById('run-status-badge');
 const reportLinkEl = document.getElementById('report-link');
+const diagnosticsLinkEl = document.getElementById('diagnostics-link');
 const cancelBtn = document.getElementById('cancel-btn');
 const testAskBtn = document.getElementById('test-ask-btn');
 const streamStateEl = document.getElementById('stream-state');
@@ -239,6 +240,10 @@ async function loadRun() {
   if (reportLinkEl) {
     reportLinkEl.href = `/report.html?id=${encodeURIComponent(currentRun.id)}`;
     reportLinkEl.classList.remove('hidden');
+  }
+  if (diagnosticsLinkEl) {
+    diagnosticsLinkEl.href = `/api/runs/${encodeURIComponent(currentRun.id)}/diagnostics?download=1`;
+    diagnosticsLinkEl.classList.remove('hidden');
   }
   statModeEl.textContent = currentRun.mode;
   updateStatusUi(currentRun.status);
