@@ -399,6 +399,7 @@ export async function runTestSuite({
   testCases = [],
   concurrency = 2,
   signal = null,
+  ensureBrowser = null,
   ...sharedOpts
 } = {}) {
   const startedAt = Date.now();
@@ -406,6 +407,7 @@ export async function runTestSuite({
   const results = new Array(testCases.length);
   let cursor = 0;
   let budgetExhausted = false;
+  let currentBrowser = sharedOpts.browser;
 
   async function worker() {
     while (cursor < testCases.length) {
@@ -413,7 +415,29 @@ export async function runTestSuite({
       const idx = cursor;
       cursor += 1;
       const tc = testCases[idx];
-      const res = await runTestCase({ ...sharedOpts, testCase: tc, signal });
+      let res = await runTestCase({ ...sharedOpts, browser: currentBrowser, testCase: tc, signal });
+
+      const crashed =
+        res.status === 'fail' &&
+        (/browser has been closed|Target page, context or browser/i.test(res.error || '') ||
+          (typeof currentBrowser?.isConnected === 'function' && !currentBrowser.isConnected()));
+
+      if (crashed && typeof ensureBrowser === 'function') {
+        if (sharedOpts.db && sharedOpts.runId) {
+          await emit(
+            sharedOpts.runId,
+            {
+              type: 'warning',
+              role: 'executor',
+              payload: { kind: 'browser_recovery', testId: tc.local_id || tc.id, message: 'Browser crashed; relaunching Chromium' },
+            },
+            { db: sharedOpts.db },
+          ).catch(() => {});
+        }
+        currentBrowser = await ensureBrowser(true);
+        res = await runTestCase({ ...sharedOpts, browser: currentBrowser, testCase: tc, signal });
+      }
+
       results[idx] = res;
       if (res.error && /MAX_ACTIONS_EXCEEDED|RUN_TIME_EXCEEDED|Max actions limit|exceeded max duration/i.test(res.error)) {
         budgetExhausted = true;

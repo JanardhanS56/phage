@@ -222,6 +222,13 @@ export async function executeRun(
     };
 
     browser = await launchBrowser({ config });
+    const ensureBrowser = async (forceRelaunch = false) => {
+      if (forceRelaunch || !browser || (typeof browser.isConnected === 'function' && !browser.isConnected())) {
+        await browser?.close().catch(() => {});
+        browser = await launchBrowser({ config });
+      }
+      return browser;
+    };
     const roleStorageStates = new Map();
     let summary;
 
@@ -266,6 +273,7 @@ export async function executeRun(
         runId,
         testCases: replayCases,
         browser,
+        ensureBrowser,
         baseUrl: run.url,
         roleStorageStates,
         vault,
@@ -428,6 +436,7 @@ export async function executeRun(
           runId,
           testCases,
           browser,
+          ensureBrowser,
           baseUrl: run.url,
           roleStorageStates,
           vault,
