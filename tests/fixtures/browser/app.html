@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture App</title>
+    <style>
+      body { font-family: sans-serif; margin: 24px; }
+      .spacer { height: 1200px; }
+      #hover-tip { display: none; }
+      #hover-zone:hover + #hover-tip { display: block; }
+    </style>
+  </head>
+  <body>
+    <h1>Login Portal</h1>
+    <form id="login-form">
+      <label>Email <input type="email" name="email" /></label>
+      <label>Password <input type="password" name="password" /></label>
+      <label>
+        Role
+        <select name="role">
+          <option value="viewer">Viewer</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+      <label><input type="checkbox" name="remember" /> Remember me</label>
+      <button type="submit">Sign in</button>
+    </form>
+
+    <div id="status" role="status">Signed out</div>
+    <button type="button" id="delayed-btn">Load Async</button>
+    <div id="async-out"></div>
+
+    <div id="hover-zone" role="button" tabindex="0">Hover Target</div>
+    <div id="hover-tip">Hover revealed</div>
+
+    <a href="/next.html">Next Page</a>
+    <button type="button">Delete Account</button>
+
+    <div class="spacer"></div>
+    <button type="button" id="bottom-btn">Bottom Action</button>
+
+    <script>
+      document.getElementById('login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = e.target.email.value;
+        const pwd = e.target.password.value;
+        const role = e.target.role.value;
+        const rem = e.target.remember.checked;
+        document.getElementById('status').textContent =
+          'Signed in as ' + email + ' (' + role + ', remember=' + rem + ', pwdLen=' + pwd.length + ')';
+      });
+      document.getElementById('delayed-btn').addEventListener('click', () => {
+        setTimeout(() => {
+          document.getElementById('async-out').textContent = 'Async ready';
+        }, 50);
+      });
+      document.getElementById('login-form').addEventListener('keydown', (e) => {
+        if (e.key === 'F2') {
+          document.getElementById('status').textContent = 'Shortcut F2 pressed';
+        }
+      });
+    </script>
+  </body>
+</html>
