@@ -1,5 +1,5 @@
 {
-  "_note": "Model IDs and rate limits are PLACEHOLDERS. Run `npm run models:check` and edit this file to match what your keys can actually use. rpmPerKey is a conservative guess; tune it from each provider's dashboard.",
+  "_note": "Model IDs verified via `npm run models:check`. rpmPerKey is a conservative starting limit; tune from each provider's dashboard.",
   "providers": {
     "nvidia": {
       "baseUrl": "https://integrate.api.nvidia.com/v1",
@@ -19,17 +19,18 @@
   },
   "tiers": {
     "fast": [
-      { "provider": "groq", "model": "VERIFY: small fast instruct model (e.g. an 8B class)" },
-      { "provider": "openrouter", "model": "VERIFY: a free small model" },
-      { "provider": "nvidia", "model": "VERIFY: a small NVIDIA-hosted model" }
+      { "provider": "groq", "model": "openai/gpt-oss-20b" },
+      { "provider": "openrouter", "model": "nvidia/nemotron-3.5-lightning:free" },
+      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-lightning-30b-a3b" }
     ],
     "smart": [
       { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" },
-      { "provider": "groq", "model": "VERIFY: a 70B class model" },
-      { "provider": "openrouter", "model": "VERIFY: a strong free model" }
+      { "provider": "groq", "model": "openai/gpt-oss-120b" },
+      { "provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free" }
     ],
     "vision": [
-      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" }
+      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+      { "provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free" }
     ]
   },
   "roles": {
