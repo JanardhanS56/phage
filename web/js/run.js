@@ -204,6 +204,7 @@ function ingestEvent(evt) {
   } else if (evt.type === 'status') {
     if (evt.payload?.state === 'ANSWERED') {
       closeAskModal({ clearPinned: true });
+      if (evt.payload.runStatus) updateStatusUi(evt.payload.runStatus);
     } else if (evt.payload?.state === 'INTAKE' || evt.payload?.state === 'EXPLORE') {
       updateStatusUi('running');
     } else if (evt.payload?.state === 'CANCELLED') {

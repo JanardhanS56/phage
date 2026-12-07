@@ -14,7 +14,7 @@ Agent: append one entry per completed phase.
 - Infriqa deployment requirements: build method (Dockerfile or buildpack), memory/CPU limits, persistent volumes, env var handling, request timeout for long-lived SSE connections.
 - Unstop challenge rules/deadline/evaluation criteria (not readable from the share link).
 - Which LLM provider keys are available, and the verified model IDs (`npm run models:check`).
-- Which real sites will be used as benchmarks and whether bugs can be planted in them.
+- Which real sites will be used as benchmarks and whether bugs can be planted in them. Initial test targets confirmed: `https://satvam.vercel.app/` and `https://train-resque.vercel.app` (planted-bug branches/credentials TBD in Phases 7–12).
 - Infriqa Phase 2 Deploy/Operate instructions (paste when published).
 - Confirm Unstop registration (deadline was 5 Dec) and Infriqa account.
 
@@ -41,3 +41,9 @@ Agent: append one entry per completed phase.
 - How to run: `npm test` (12 files, 38 tests passing, including CI-simulated `DATABASE_URL=' ' LLM_MOCK='1'`); set `ACCESS_PASSCODE` and `APP_SECRET` in `.env` and run `npm start` to verify the passcode gate locally.
 - New dependencies: None.
 - Known gaps: Live deployment on Infriqa Managed hosting (and verifying the live HTTPS URL, volume mount, and SSE idle timeout) is deferred by user decision until core agent phases are built; local Docker CLI is not installed on this Windows host, so container build verification relies on GitHub Actions `.github/workflows/ci.yml`.
+
+## Phase 3.5 – Pre-LLM Hardening (2026-12-07)
+- Done: Added `markStaleRunsInterrupted()` in `src/db/repo.js` and `recoverStaleRuns()` on server startup in `src/server/index.js` so runs left `running` or `waiting_user` after a restart are marked `failed` cleanly; added container-safe Chromium launch flags (`--disable-dev-shm-usage`, plus `--no-sandbox`/`--disable-setuid-sandbox` in production) in `src/orchestrator/run.js`; synced `runStatus` in `ANSWERED` SSE payloads (`src/orchestrator/run.js` + `web/js/run.js`); added a header `Lock` button in `web/js/common.js` when `ACCESS_PASSCODE` is enabled; updated `tests/db.test.js`, `tests/orchestrator.test.js`, and `tests/passcode.test.js`, and recorded initial benchmark targets in `docs/PROGRESS.md`.
+- How to run: `npm test` (12 files, 38 tests passing with `DATABASE_URL=' ' LLM_MOCK='1'`); `npm start`.
+- New dependencies: None.
+- Known gaps: Live Infriqa deployment remains deferred until core agent phases are complete.

@@ -110,6 +110,7 @@ describe('orchestrator/states & run', () => {
     );
     expect(ans.ok).toBe(true);
     expect(db.run.status).toBe('done');
+    expect(db.events[1].payload.runStatus).toBe('done');
     expect(JSON.stringify(db.events)).not.toContain('SuperSecretPassword!');
     expect(JSON.stringify(db.events)).not.toContain('alice');
   });

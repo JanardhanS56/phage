@@ -59,9 +59,26 @@ export function mountHeader(activePage) {
       <nav class="nav" aria-label="Primary">
         <a class="nav-link" href="/" ${activePage === 'new' ? 'aria-current="page"' : ''}>New Run</a>
         <a class="nav-link" href="/history.html" ${activePage === 'history' ? 'aria-current="page"' : ''}>History</a>
+        <button id="lock-btn" class="nav-link hidden" type="button">Lock</button>
       </nav>
     </header>
   `;
+
+  const lockBtn = document.getElementById('lock-btn');
+  if (lockBtn) {
+    fetch('/api/auth/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.enabled && data?.authenticated) {
+          lockBtn.classList.remove('hidden');
+          lockBtn.addEventListener('click', async () => {
+            await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+            window.location.href = '/login.html';
+          });
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 export function formatTime(iso) {
