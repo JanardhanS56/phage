@@ -16,13 +16,13 @@ Source: the challenge text you pasted (Infriqa "Design. Build. Operate. Challeng
 | Innovation, value, demo | 15% | Deterministic-first cost design, replay mode, secrets-never-reach-LLM design, real bugs found on real sites, 5% for a clear video. |
 
 ## Required deliverables (Unstop)
-- [ ] Problem and solution overview (README top + `docs/OVERVIEW.md`)
-- [ ] System architecture diagrams (`docs/ARCHITECTURE.md`, exported PNG/SVG)
-- [ ] Working application
-- [ ] Live deployment URL (with a judge passcode in the submission text)
-- [ ] Operational evidence (`docs/OPERATIONS_EVIDENCE.md` + screenshots of the Ops page)
-- [ ] Public GitHub repository (no secrets in history; `.env` ignored; add LICENSE)
-- [ ] Walkthrough video covering Design → Build → Operate and how Infriqa was used
+- [x] Problem and solution overview (`README.md` top + `docs/OVERVIEW.md`)
+- [x] System architecture diagrams (`docs/ARCHITECTURE.md`, exported PNG/SVG in `docs/diagrams/`)
+- [x] Working application (Phases 0–14 complete, offline CI + live `satvam` evaluations verified)
+- [ ] Live deployment URL (container + `ACCESS_PASSCODE` ready in `Dockerfile`/`docs/DEPLOY.md`; deploy `main` to Infriqa and paste live URL + passcode into Unstop submission)
+- [x] Operational evidence (`docs/OPERATIONS_EVIDENCE.md` + screenshots in `docs/screenshots/`)
+- [x] Public GitHub repository (no secrets in non-test history; `.env` ignored; MIT `LICENSE` added)
+- [ ] Walkthrough video covering Design → Build → Operate and how Infriqa was used (script ready in `docs/VIDEO_SCRIPT.md`; record & upload before 19 Dec)
 
 ## Day plan (today is 7 Dec)
 | Date | Phases | Goal |
