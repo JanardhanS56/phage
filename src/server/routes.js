@@ -16,6 +16,8 @@ import {
   listRuns,
   listSpecs,
 } from '../db/repo.js';
+import { getRunDiagnostics } from '../ops/diagnostics.js';
+import { getOpsSummary, getPrometheusMetrics } from '../ops/metrics.js';
 import {
   getPendingAsk,
   submitUserAnswer,
@@ -211,6 +213,19 @@ export function registerRoutes(app, deps = {}) {
           return res.status(err.statusCode || 400).json({ error: err.message });
         }
         throw err;
+      }
+
+      const qStatus = queueStatus();
+      const maxQueue = Number(deps.maxQueueSize ?? process.env.MAX_QUEUE_SIZE ?? 10);
+      if (
+        qStatus &&
+        qStatus.activeCount >= (qStatus.maxConcurrentRuns ?? 1) &&
+        qStatus.queuedCount >= maxQueue
+      ) {
+        return res.status(429).json({
+          error: `Run queue is full (${qStatus.activeCount} active, ${qStatus.queuedCount} queued; limit ${maxQueue}). Please wait for an active run to finish.`,
+          queue: qStatus,
+        });
       }
 
       const files = Array.isArray(req.files) ? req.files : [];
@@ -457,6 +472,60 @@ export function registerRoutes(app, deps = {}) {
 
       const updated = await labelFinding(id, parsed.data, db);
       return res.status(200).json({ finding: updated });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/runs/:id/diagnostics', async (req, res, next) => {
+    try {
+      const id = validateUuidParam(req, res);
+      if (!id) return;
+
+      const diagnostics = await getRunDiagnostics(id, { db: getDb() });
+      if (!diagnostics) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+
+      const wantsDownload = req.query.download === '1' || req.query.download === 'true';
+      if (wantsDownload) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="phage-diagnostics-${id}.json"`);
+        return res.status(200).send(JSON.stringify(diagnostics, null, 2));
+      }
+
+      return res.status(200).json(diagnostics);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/api/ops/summary', async (_req, res, next) => {
+    try {
+      const db = deps.db || (getCfg().databaseUrl ? getPool() : null);
+      const summary = await getOpsSummary({
+        db,
+        queueStatus,
+        ...(deps.keyPool ? { keyPool: deps.keyPool } : {}),
+        ...(deps.circuitBreakers ? { circuitBreakers: deps.circuitBreakers } : {}),
+      });
+      return res.status(200).json(summary);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/metrics', async (_req, res, next) => {
+    try {
+      const db = deps.db || (getCfg().databaseUrl ? getPool() : null);
+      const text = await getPrometheusMetrics({
+        db,
+        queueStatus,
+        ...(deps.keyPool ? { keyPool: deps.keyPool } : {}),
+        ...(deps.circuitBreakers ? { circuitBreakers: deps.circuitBreakers } : {}),
+      });
+      res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+      return res.status(200).send(text);
     } catch (err) {
       return next(err);
     }

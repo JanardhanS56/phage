@@ -22,6 +22,11 @@ export function createRunQueue(options = {}) {
     return options.maxConcurrentRuns ?? getConfig().maxConcurrentRuns;
   }
 
+  function getMaxQueueSize() {
+    const val = options.maxQueueSize ?? Number(process.env.MAX_QUEUE_SIZE || 10);
+    return Number.isFinite(val) && val > 0 ? val : 10;
+  }
+
   function getDb(overrideDb) {
     return overrideDb || options.db || getPool();
   }
@@ -63,11 +68,20 @@ export function createRunQueue(options = {}) {
   function enqueueRun(runId, { db, config } = {}) {
     if (!runId) throw new TypeError('runId is required');
     if (active.has(runId) || queue.some((item) => item.runId === runId)) {
-      return getQueueStatus();
+      return { accepted: true, ...getQueueStatus() };
+    }
+    const maxQueue = getMaxQueueSize();
+    if (active.size >= getMaxConcurrent() && queue.length >= maxQueue) {
+      return {
+        accepted: false,
+        maxQueueSize: maxQueue,
+        ...getQueueStatus(),
+        error: `Run queue is full (${active.size} active, ${queue.length} queued; limit ${maxQueue}). Please wait and try again.`,
+      };
     }
     queue.push({ runId, db, config });
     pump(db);
-    return getQueueStatus();
+    return { accepted: true, ...getQueueStatus() };
   }
 
   async function cancelRun(runId, { db } = {}) {
@@ -138,7 +152,7 @@ export function createRunQueue(options = {}) {
     }
   }
 
-  return { enqueueRun, cancelRun, getQueueStatus, drain };
+  return { enqueueRun, cancelRun, getQueueStatus, getMaxQueueSize, drain };
 }
 
 const defaultQueue = createRunQueue();
