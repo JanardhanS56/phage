@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetEventState } from '../src/orchestrator/events.js';
 import { resetRunState } from '../src/orchestrator/run.js';
+import { resetRateLimiters } from '../src/security/ratelimit.js';
 import { createApp } from '../src/server/index.js';
 
 const RUN_ID = '33333333-3333-4333-8333-333333333333';
@@ -96,6 +97,7 @@ describe('server/routes', () => {
   const cleanups = [];
 
   afterEach(async () => {
+    resetRateLimiters();
     resetRunState();
     resetEventState();
     while (cleanups.length) {
@@ -104,14 +106,21 @@ describe('server/routes', () => {
     }
   });
 
-  it('rejects runs without authorization_confirmed and accepts valid multipart runs', async () => {
+  it('rejects runs without authorization_confirmed or blocked SSRF URLs, and accepts valid multipart runs', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'phage-srv-'));
     const db = createApiDb(tmpDir);
     const enqueued = [];
     const app = createApp({
       routeDeps: {
         db,
-        config: { maxPagesPerRun: 40, artifactsDir: tmpDir },
+        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, allowPrivateTargets: false, accessPasscode: '', rateLimitRunsPerHour: 10 },
+        assertTargetUrl: async (url) => {
+          if (url.includes('127.0.0.1')) {
+            const { SsrfError } = await import('../src/security/ssrf.js');
+            throw new SsrfError('Target IP address is blocked: 127.0.0.1');
+          }
+          return new URL(url);
+        },
         enqueue: (id) => {
           enqueued.push(id);
           return { activeCount: 1, queuedCount: 0 };
@@ -131,6 +140,14 @@ describe('server/routes', () => {
       body: JSON.stringify({ url: 'https://example.test', authorization_confirmed: false }),
     });
     expect(badRes.status).toBe(400);
+
+    const ssrfRes = await fetch(`${baseUrl}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'http://127.0.0.1:8080', authorization_confirmed: true }),
+    });
+    expect(ssrfRes.status).toBe(400);
+    expect((await ssrfRes.json()).error).toMatch(/blocked/i);
 
     const form = new FormData();
     form.set('url', 'https://example.test');
@@ -157,7 +174,7 @@ describe('server/routes', () => {
     const app = createApp({
       routeDeps: {
         db,
-        config: { maxPagesPerRun: 40, artifactsDir: tmpDir },
+        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, accessPasscode: '', allowPrivateTargets: true, rateLimitRunsPerHour: 10 },
         cancel: cancelMock,
         queueStatus: () => ({ activeCount: 1, queuedCount: 0 }),
       },
