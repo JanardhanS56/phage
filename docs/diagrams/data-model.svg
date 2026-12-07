@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="535" viewBox="0 0 1120 535">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111111"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="535" fill="#fffdf2"/>
+  <text x="28" y="34" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="19" font-weight="800" fill="#111111">Phage – Neon Postgres Data Model (13 Tables)</text>
+  <rect x="30" y="70" width="200" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="130" y="91" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">projects</text>
+<text x="130" y="109" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">id · name · base_url</text>
+<text x="130" y="124" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">planted_bugs jsonb</text>
+<rect x="30" y="175" width="200" height="76" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="130" y="196" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">experiments</text>
+<text x="130" y="214" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">id · name (unique)</text>
+<text x="130" y="229" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">hypothesis · notes</text>
+<rect x="300" y="82" width="230" height="140" rx="8" fill="#111111" stroke="#111111" stroke-width="2"/>
+<text x="415" y="115.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#fffdf2">runs</text>
+<text x="415" y="133.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">id · project_id · experiment_id</text>
+<text x="415" y="148.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">url · mode · status</text>
+<text x="415" y="163.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">authorization_confirmed</text>
+<text x="415" y="178.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">consent_training · replay_of</text>
+<text x="415" y="193.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#dcd8c0">config · summary jsonb</text>
+<rect x="315" y="265" width="215" height="72" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="422.5" y="284" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">specs</text>
+<text x="422.5" y="302" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">run_id · format · filename</text>
+<text x="422.5" y="317" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">raw_text · requirements[]</text>
+<rect x="315" y="375" width="215" height="72" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="422.5" y="394" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">site_pages</text>
+<text x="422.5" y="412" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">run_id · url · depth</text>
+<text x="422.5" y="427" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">requires_auth · aria_snapshot</text>
+<rect x="615" y="70" width="220" height="86" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="725" y="96" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">test_cases</text>
+<text x="725" y="114" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">run_id · local_id · req_id</text>
+<text x="725" y="129" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">steps jsonb · origin</text>
+<rect x="885" y="70" width="205" height="86" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="987.5" y="96" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">test_results</text>
+<text x="987.5" y="114" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">test_case_id · attempt</text>
+<text x="987.5" y="129" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">status · heals · evidence</text>
+<rect x="885" y="192" width="205" height="86" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="987.5" y="218" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">artifacts</text>
+<text x="987.5" y="236" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">run_id · kind · path</text>
+<text x="987.5" y="251" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">screenshot · trace · report</text>
+<rect x="615" y="192" width="220" height="96" rx="8" fill="#f7f3da" stroke="#111111" stroke-width="2"/>
+<text x="725" y="216.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">findings</text>
+<text x="725" y="234.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">run_id · test_result_id</text>
+<text x="725" y="249.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">kind · severity · matched_bug_id</text>
+<text x="725" y="264.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">human_label · human_note</text>
+<rect x="615" y="325" width="220" height="82" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="725" y="349" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">agent_events</text>
+<text x="725" y="367" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">id bigserial · run_id · seq</text>
+<text x="725" y="382" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">type · role · payload jsonb</text>
+<rect x="885" y="325" width="205" height="82" rx="8" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+<text x="987.5" y="349" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">llm_calls</text>
+<text x="987.5" y="367" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">run_id · role · tier · model</text>
+<text x="987.5" y="382" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">key_alias · cache_hit · ok</text>
+<rect x="885" y="438" width="205" height="66" rx="8" fill="#f7f3da" stroke="#111111" stroke-width="2"/>
+<text x="987.5" y="460.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">llm_cache</text>
+<text x="987.5" y="478.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">hash PK · response · hits</text>
+<rect x="30" y="438" width="200" height="66" rx="8" fill="#f7f3da" stroke="#111111" stroke-width="2"/>
+<text x="130" y="460.5" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700" fill="#111111">schema_migrations</text>
+<text x="130" y="478.5" text-anchor="middle" font-family="Consolas,monospace" font-size="11.5" fill="#4a4a42">filename PK · applied_at</text>
+<line x1="230" y1="108" x2="300" y2="120" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="230" y1="210" x2="300" y2="190" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="422" y1="222" x2="422" y2="265" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<polyline points="300,210 278,210 278,411 315,411" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" marker-end="url(#arr)"/>
+
+<line x1="530" y1="114" x2="615" y2="114" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="835" y1="114" x2="885" y2="114" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="987" y1="192" x2="987" y2="156" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="530" y1="158" x2="615" y2="230" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="885" y1="156" x2="835" y2="212" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<line x1="530" y1="192" x2="615" y2="358" stroke="#111111" stroke-width="2" marker-end="url(#arr)"/>
+
+<polyline points="530,178 575,178 575,308 860,308 885,345" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" marker-end="url(#arr)"/>
+
+</svg>
