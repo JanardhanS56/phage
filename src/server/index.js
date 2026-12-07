@@ -1,0 +1,80 @@
+import express from 'express';
+import helmet from 'helmet';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getConfig, safeConfigSummary } from '../config.js';
+import { logger } from '../logger.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = path.resolve(__dirname, '../../web');
+
+/**
+ * Create the Express application.
+ * @param {{ webDir?: string }} [options]
+ */
+export function createApp({ webDir = WEB_DIR } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(express.json({ limit: '2mb' }));
+
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      service: 'phage',
+      uptimeSec: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use(express.static(webDir));
+
+  return app;
+}
+
+/**
+ * Start the HTTP server and wire graceful shutdown handlers.
+ * @param {ReturnType<typeof getConfig>} [config]
+ */
+export function startServer(config = getConfig()) {
+  const app = createApp();
+  const server = app.listen(config.port, () => {
+    logger.info('Phage server listening', safeConfigSummary(config));
+  });
+
+  let closing = false;
+  function shutdown(signal) {
+    if (closing) return;
+    closing = true;
+    logger.info('Shutting down Phage server', { signal });
+
+    const forceTimer = setTimeout(() => {
+      logger.warn('Forced shutdown after timeout');
+      process.exit(1);
+    }, 5000);
+    forceTimer.unref();
+
+    server.close((err) => {
+      clearTimeout(forceTimer);
+      if (err) {
+        logger.error('Error during server close', { error: err });
+        process.exit(1);
+      }
+      logger.info('Phage server closed cleanly');
+      process.exit(0);
+    });
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+  return { app, server, shutdown };
+}
+
+const isMain =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  startServer();
+}
