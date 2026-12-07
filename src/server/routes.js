@@ -9,7 +9,6 @@ import {
   getArtifact,
   getRun,
   getRunStats,
-  insertSpec,
   listArtifacts,
   listEvents,
   listRuns,
@@ -22,6 +21,7 @@ import {
 } from '../orchestrator/run.js';
 import { rateLimitRuns } from '../security/ratelimit.js';
 import { assertSafeNavigationChain, SsrfError } from '../security/ssrf.js';
+import { ingestAndSaveSpecs } from '../spec/ingest.js';
 import { cancelRun, enqueueRun, getQueueStatus } from './queue.js';
 import { handleSse, UUID_RE } from './sse.js';
 
@@ -63,15 +63,6 @@ const CreateRunSchema = z.object({
   allowDestructive: z.boolean().default(false),
   testAskUser: z.boolean().default(false),
 });
-
-function detectSpecFormat(filename = '') {
-  const ext = path.extname(filename).toLowerCase();
-  if (ext === '.md' || ext === '.markdown') return 'md';
-  if (ext === '.feature') return 'gherkin';
-  if (ext === '.json' || ext === '.yaml' || ext === '.yml') return 'openapi';
-  if (ext === '.csv') return 'csv';
-  return 'txt';
-}
 
 function contentTypeForPath(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -219,27 +210,18 @@ export function registerRoutes(app, deps = {}) {
         db,
       );
 
-      if (data.specText.trim()) {
-        await insertSpec(
-          { runId: run.id, format: 'pasted', rawText: data.specText },
-          db,
-        );
-      }
-
-      for (const file of files) {
-        await insertSpec(
-          {
-            runId: run.id,
-            format: detectSpecFormat(file.originalname),
-            filename: file.originalname,
-            rawText: file.buffer.toString('utf8'),
-          },
-          db,
-        );
-      }
+      const ingested = await ingestAndSaveSpecs(
+        { runId: run.id, mode, specText: data.specText, files },
+        { db, config: cfg, mock: deps.llmMock ?? cfg.llmMock },
+      );
 
       const queue = enqueue(run.id, { db, config: cfg });
-      return res.status(201).json({ run, queue });
+      return res.status(201).json({
+        run,
+        queue,
+        specs: ingested.savedSpecs,
+        requirementsCount: ingested.requirements.length,
+      });
     } catch (err) {
       return next(err);
     }

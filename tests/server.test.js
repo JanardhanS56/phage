@@ -113,7 +113,7 @@ describe('server/routes', () => {
     const app = createApp({
       routeDeps: {
         db,
-        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, allowPrivateTargets: false, accessPasscode: '', rateLimitRunsPerHour: 10 },
+        config: { maxPagesPerRun: 40, artifactsDir: tmpDir, allowPrivateTargets: false, accessPasscode: '', rateLimitRunsPerHour: 10, llmMock: true },
         assertTargetUrl: async (url) => {
           if (url.includes('127.0.0.1')) {
             const { SsrfError } = await import('../src/security/ssrf.js');
