@@ -1,32 +1,85 @@
 {
-  "testCases": [
+  "tests": [
     {
-      "localId": "TC-1",
-      "requirementId": "REQ-1",
+      "id": "T1",
+      "requirementId": "R1",
       "title": "Sign in with valid credentials",
       "category": "auth",
       "priority": "high",
+      "preconditions": {},
+      "destructive": false,
       "steps": [
         {
-          "action": "fill",
-          "target": { "role": "textbox", "name": "Email" },
-          "value": "{{cred.user.username}}"
+          "action": "navigate",
+          "url": "/login",
+          "intent": "Open the login page"
         },
         {
           "action": "fill",
-          "target": { "role": "textbox", "name": "Password" },
-          "value": "{{cred.user.password}}"
+          "target": { "by": "label", "value": "Email" },
+          "value": "{{cred.user.username}}",
+          "intent": "Enter valid user email"
+        },
+        {
+          "action": "fill",
+          "target": { "by": "label", "value": "Password" },
+          "value": "{{cred.user.password}}",
+          "intent": "Enter valid user password"
         },
         {
           "action": "click",
-          "target": { "role": "button", "name": "Sign in" }
+          "target": { "by": "role", "value": "button", "name": "Sign in" },
+          "intent": "Submit login form"
         },
         {
           "action": "assert",
-          "kind": "url_not_contains",
-          "value": "/login"
+          "kind": "url",
+          "expected": "/dashboard",
+          "match": "contains",
+          "intent": "Verify redirect to dashboard"
+        }
+      ]
+    },
+    {
+      "id": "T2",
+      "requirementId": "R1",
+      "title": "Reject sign in with invalid password",
+      "category": "negative",
+      "priority": "high",
+      "preconditions": {},
+      "destructive": false,
+      "steps": [
+        {
+          "action": "navigate",
+          "url": "/login",
+          "intent": "Open the login page"
+        },
+        {
+          "action": "fill",
+          "target": { "by": "label", "value": "Email" },
+          "value": "{{cred.user.username}}",
+          "intent": "Enter valid user email"
+        },
+        {
+          "action": "fill",
+          "target": { "by": "label", "value": "Password" },
+          "value": "wrong-password-123",
+          "intent": "Enter invalid password"
+        },
+        {
+          "action": "click",
+          "target": { "by": "role", "value": "button", "name": "Sign in" },
+          "intent": "Submit login form with invalid password"
+        },
+        {
+          "action": "assert",
+          "kind": "text",
+          "expected": "Invalid",
+          "match": "contains",
+          "intent": "Verify error message is displayed"
         }
       ]
     }
-  ]
+  ],
+  "skipped": []
 }
