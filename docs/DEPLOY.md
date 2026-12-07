@@ -31,12 +31,11 @@ docker run --rm --ipc=host -p 8080:8080 --env-file .env phage:latest
 3. **SSRF guard** ([src/security/ssrf.js](../src/security/ssrf.js)): Rejects non-`http(s)` schemes, `localhost`, `.local`/`.internal`, loopback/private/CGNAT/link-local/metadata IPv4 & IPv6 ranges (including IPv4-mapped IPv6), DNS resolutions to blocked IPs, and redirect chains / Chromium navigation requests to blocked targets unless `ALLOW_PRIVATE_TARGETS=1`.
 
 ## 4. Infriqa deployment status & open instructions needed
-- **Status**: Container image (`Dockerfile`), `.dockerignore`, healthcheck, and security gates are ready and verified locally and in CI. Live deployment to Infriqa is pending Infriqa's Phase 2 deploy/operate instructions.
-- **Needed before live deploy**:
-  - Infriqa build/deploy method (GitHub repo connect vs container image push vs CLI) and target URL.
-  - Container CPU/memory limits (important for headless Chromium + `--shm-size`/`--ipc=host`).
-  - Persistent volume mount path for `ARTIFACTS_DIR` and SSE idle request timeout settings.
-- **Post-deploy verification checklist**:
-  - `GET https://<live-url>/healthz` -> `200 OK`
-  - `GET https://<live-url>/` -> redirects to `/login.html`; passcode unlocks UI
-  - Run placeholder test against `https://example.com` -> Chromium opens page, streams SSE events, captures screenshot, and stays within container memory budget.
+- **Status**: Container image (`Dockerfile`), `.dockerignore`, healthcheck, and security gates are implemented and verified in tests and CI (`docker build -t phage:ci .`). Live Infriqa deployment is **deferred** until core agent phases (Phases 4–11) are built, because Infriqa Studio is currently in beta (remote coding task failed internally with `litellm.BadRequestError` on `model=infriqa-strong`, though `Readiness` + `Ship Console` -> `Create app for this repo` from `main` is available).
+- **Verified locally behind `ACCESS_PASSCODE`**:
+  - `GET /healthz` -> `200`
+  - Unauthenticated `GET /api/runs` -> `401`
+  - SSRF `POST /api/runs` to `http://169.254.169.254/latest/meta-data/` -> `400`
+  - `/login.html` unlock + placeholder Chromium run on `https://example.com` -> `done` (`rssMb: 130`, `heapUsedMb: 61`).
+- **Remaining before final submission**:
+  - Deploy `main` via Infriqa Managed (`Create app for this repo`) or fallback container host and verify the live HTTPS URL, `/healthz`, passcode gate, volume persistence (`ARTIFACTS_DIR`), and SSE idle timeout.
