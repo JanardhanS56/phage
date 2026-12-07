@@ -1,0 +1,8 @@
+# Checkout Stories
+
+As a registered shopper, I want to save my shipping address so that future checkouts are faster.
+Acceptance Criteria:
+- Saving with a missing postal code shows a field error.
+- Saved addresses persist after reloading the page.
+
+As a guest user, I want to check out without creating an account.
