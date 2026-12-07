@@ -1,43 +1,30 @@
-# Phage – Teammate Handoff Guide (Start at Phase 8)
+# Phage – Developer Handoff Guide (Start at Phase 13)
 
-Current checkpoint on `main`: **`phase-7-done`** (Phases `0`–`7` + `3.5` complete, merged, tagged, and pushed; `16` test files, `58` tests passing offline and with live DB/keys).
+Current checkpoint on `main`: **`phase-12-done`** (Phases `0`–`12` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `21` test files, `72` tests passing offline, plus live Neon Postgres + LLM verification).
 
 ---
 
-## 1. First-Time Machine Setup (With Shared `.env`)
+## 1. Environment & Baseline Check
 
-1. Clone the repository and check out `main`:
-   ```bash
-   git clone https://github.com/JanardhanS56/phage.git
-   cd phage
+1. Ensure you are on up-to-date `main`:
+   ```powershell
    git checkout main
-   git pull origin main
+   git pull --no-rebase origin main
+   git status
+   git log --oneline -10
+   git tag -l
    ```
-2. Place the shared `.env` file in the repository root (`d:\phage\.env` or `./.env`). Never commit it (`.gitignore` excludes `.env`, `data/`, `reports/`, `node_modules/`).
-3. Install dependencies and Playwright Chromium (Node `>= 20`):
-   ```bash
-   npm ci
-   npx playwright install chromium
+2. Confirm `.env` exists in the repo root (do **not** read or print `.env` secrets; Neon Postgres credentials and provider keys are already configured there). Never stage or commit `.env`, `data/`, `reports/`, or `node_modules/`.
+3. Verify offline CI test mode (PowerShell 5.1 uses `;`, not `&&`):
+   ```powershell
+   $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
    ```
-4. Verify offline CI test mode (must always pass with no DB and no network):
-   - Windows PowerShell:
-     ```powershell
-     $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
-     ```
-   - bash/zsh:
-     ```bash
-     DATABASE_URL=' ' LLM_MOCK=1 npm test
-     ```
-5. Verify live `.env` connections (optional sanity check before Phase 8 live runs):
-   ```bash
-   npm run migrate       # Idempotent; 001_init.sql is already applied on Neon
-   npm run models:check  # Confirms NVIDIA, OpenRouter, and Groq keys + config/llm.json IDs
-   npm run llm:ping      # Makes one fast-tier JSON health check call
-   ```
+   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `21 passed (21)` test files, `72 passed (72)` tests.
+4. For any live DB or provider verification, use the real Neon Postgres DB from `.env` (`npm run migrate` is idempotent; `npm run models:check` checks `config/llm.json`).
 
 ---
 
-## 2. Current State (Phases 0–7 Built & Verified)
+## 2. Current State (Phases 0–12 Built & Verified)
 
 | Phase | Tag | Implemented Modules |
 |---|---|---|
@@ -50,72 +37,81 @@ Current checkpoint on `main`: **`phase-7-done`** (Phases `0`–`7` + `3.5` compl
 | 5 Browser | `phase-5-done` | `src/browser/{session,snapshot,actions,vault,guards,secret-scan,detectors}.js` |
 | 6 Spec Ingestion | `phase-6-done` | `src/spec/{ingest,normalize}.js`, `src/spec/parsers/{gherkin,user-stories,markdown,text}.js`, wired into `POST /api/runs` |
 | 7 Explorer & Auth | `phase-7-done` | `src/orchestrator/ask.js`, `src/explorer/{crawl,login-detect,auth,sitemap}.js` |
+| 8 Planner | `phase-8-done` | `src/planner/{schema,postprocess,plan}.js`, `prompts/planner.md` |
+| 9 Executor & Replay | `phase-9-done` | `src/executor/{locate,heal,operator,run-test}.js`, replay via `POST /api/runs { replay_of }` |
+| 10 Triage & Report | `phase-10-done` | `src/triage/triage.js`, `src/report/{build.js,templates/{markdown,html}.js}`, `web/report.html`, `PATCH /api/findings/:id` |
+| 11 Operate | `phase-11-done` | `src/ops/{metrics,diagnostics}.js`, `web/ops.html`, `/metrics`, `/api/ops/summary`, `/api/runs/:id/diagnostics`, `docs/OPERATIONS_EVIDENCE.md` |
+| 12 Eval & Evidence | `phase-12-done` | `benchmarks/{satvam,train-resque}.json`, `src/eval/{metrics,evaluate,aggregate}.js`, ablation flags, Section 1 metrics in `docs/OPERATIONS_EVIDENCE.md` |
 
-### Remaining Phases (8–14)
-- **Phase 8 (Next):** `src/planner/schema.js`, `src/planner/plan.js` (stubbed)
-- **Phase 9:** `src/executor/{run-test,locate,heal,operator}.js` (stubbed) + wire Phases 6–9 into `src/orchestrator/run.js`
-- **Phase 10:** `src/triage/triage.js`, `src/report/build.js`, `web/report.html`, `PATCH /api/findings/:id`
-- **Phase 11:** `src/ops/{metrics,diagnostics}.js`, `web/ops.html`, `docs/OPERATIONS_EVIDENCE.md`
-- **Phase 12:** `benchmarks/*.json`, `src/eval/{evaluate,metrics}.js`
-- **Phase 13 (Optional):** PDF/DOCX/OpenAPI/CSV/image spec parsers + `src/export/dataset.js`
-- **Phase 14:** Diagrams, `docs/ARCHITECTURE.md`, `docs/OVERVIEW.md`, hygiene & submission checklist
-
----
-
-## 3. Rules to Avoid Mistakes & Sidetracking
-
-1. **One phase at a time.** Start with Phase 8 ONLY. Do not jump into Phase 9 while implementing Phase 8.
-2. **Do not rewrite Phases 0–7.** Reuse existing APIs:
-   - LLM calls: `complete(...)` in `src/llm/router.js` (never import `openai` elsewhere)
-   - Skills: `selectSkills(...)` in `src/llm/skills.js`
-   - Browser & safety: `launchBrowser`, `createRoleContext`, `captureSnapshot`, `executeAction`, `createVault`, `createRunGuards`, `attachDetectors`, `collectFindings`
-   - Explorer & auth: `crawlSite`, `buildSiteMap`, `detectLoginWall`, `authenticateRole`, `askUser`
-   - DB & events: `src/db/repo.js` + `emit(...)` in `src/orchestrator/events.js` (all writes automatically call `redact()`)
-3. **Never change `db/migrations/001_init.sql`, the Action protocol (`src/browser/actions.js`), or `web/styles/tokens.css`** without explicit user approval.
-4. **Keep `tests/orchestrator.test.js`, `tests/server.test.js`, and `tests/e2e-phase2.test.js` green** — pass `llmMock: true` in unit test route configs and preserve `executeRun(..., { inspectPage })` compatibility until Phase 9 replaces the placeholder pipeline cleanly.
-5. **Git workflow (`AGENTS.md`):**
-   - Branch `phase-<N>-<short-name>` from up-to-date `main` (e.g. `phase-8-planner`)
-   - Small Conventional Commits (`<= ~150` lines each), never commit red `npm test`, push every 1–3 commits
-   - Before every commit run `git status` and ensure `.env`, `data/`, `reports/`, `node_modules/` are NOT staged
-   - End of phase: append entry to `docs/PROGRESS.md`, merge `--no-ff` into `main`, tag `phase-<N>-done`, push `main` and tag.
+### Remaining Phases (13–14)
+- **Phase 13 (Next – Optional per `docs/CHALLENGE.md`):** Extra spec parsers (`.pdf`, `.docx`, OpenAPI `.json`/`.yaml`, `.csv`/`.xlsx`, mockup images via `vision_judge`) + `src/export/dataset.js` (`npm run export:dataset`).
+- **Phase 14 (Final):** Architecture Mermaid diagrams (`docs/ARCHITECTURE.md` + PNG/SVG exports), `docs/OVERVIEW.md`, `README.md` with screenshots & quickstart, error-handling polish, `LICENSE` & secret/git-history hygiene, video script, and ticking `docs/CHALLENGE.md` checklist.
 
 ---
 
-## 4. Antigravity Prompt for Teammate (Workspace Setup + Phase 8)
+## 3. Focused File Map & Rules for Phase 13 (Do Not Wander)
 
-Paste this prompt into a fresh Antigravity conversation in the cloned `phage` workspace:
+Read **only** the context needed for Phase 13 instead of scanning Phases 0–12:
+- **Docs:** `AGENTS.md`, `docs/MASTER_PROMPT.md` (Preamble + Phase 13), `docs/BASEPLAN.md` (sections 6, 13, 15 only), `docs/DATA_AND_TRAINING.md`, `docs/PROGRESS.md` (last 2 entries).
+- **Files Phase 13 touches or calls:**
+  - Spec ingestion pipeline: `src/spec/ingest.js`, `src/spec/normalize.js`, new parsers in `src/spec/parsers/`
+  - Upload form / API wiring (only if updating accepted extensions/types): `web/index.html` (`#specFiles` `accept` attribute), `src/server/routes.js` (`maybeMultipart` / `CreateRunSchema`)
+  - Vision role & fixtures (already configured): `config/llm.json` (`tiers.vision`, `roles.vision_judge`), `src/llm/router.js` (`complete({ role: 'vision_judge', images: [...] })`), `tests/fixtures/llm/vision_judge.json`
+  - Dataset exporter: `src/export/dataset.js` (stub; `"export:dataset": "node src/export/dataset.js"` already in `package.json`), `src/db/redact.js` (`redact()`), `src/db/repo.js` (`listRuns`, `listFindings`, `listEvents`, `listLlmCalls`, `listResultsForRun`, `listTestCases`, `listSpecs`, `listSitePages`)
+- **Constraints:**
+  1. Work on **Phase 13 ONLY** on branch `phase-13-formats-export` from `main`. Do not start Phase 14.
+  2. Do **not** modify Phases 0–12 core modules (`src/planner/*`, `src/executor/*`, `src/explorer/*`, `src/triage/*`, `src/report/*`, `src/ops/*`, `src/eval/*`, `src/security/*`, `db/migrations/001_init.sql`, `src/browser/actions.js`, `web/styles/tokens.css`).
+  3. Record any newly added npm packages (e.g. PDF/DOCX/YAML/spreadsheet parsers) in `docs/PROGRESS.md` under **New dependencies** and **never** commit `.env`, `data/`, `reports/`, exported datasets (`data/`), or `node_modules/`.
+  4. **Git workflow (same as Phases 8–12):** use branch `phase-13-formats-export` from up-to-date `main`, micro-commits (`<= ~150` lines, Conventional Commits), push every 1–3 commits, never commit red `npm test`, NO PR creation, merge `--no-ff` into `main`, tag `phase-13-done`, push `main` and tag.
+  5. **Real DB requirement:** use the actual Neon Postgres DB in `.env` for live checks / dataset export smoke tests (never substitute dummy DBs when verifying live behavior), while ensuring `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` passes offline.
+
+---
+
+## 4. Kickstart Prompt for Fresh Chat (Phase 13)
+
+Paste this prompt into a fresh chat in `c:\PROJECTS\Phage`:
 
 ```text
-You are taking over as lead developer of "Phage" (AI QA engineer) starting at Phase 8. Phases 0–7 are already complete and tagged (`phase-7-done`) on `main`.
+You are taking over as lead developer of "Phage" (AI QA engineer) starting at Phase 13. Phases 0–12 are complete, merged to `main`, and tagged (`phase-12-done`), with 21 test files (72 tests) passing offline and live Neon Postgres + LLM evaluations verified on `main`. Do NOT modify Phases 0–12 modules unless wiring an explicit Phase 13 import.
 
-1. Context load (read ONLY these before doing anything):
+1. Workspace & context load (read ONLY these before doing anything — do not scan the whole codebase):
    - `AGENTS.md`
    - `docs/HANDOFF.md`
-   - `docs/PROGRESS.md`
-   - `docs/MASTER_PROMPT.md` (Preamble + Phase 8)
-   - `docs/BASEPLAN.md` (sections 3, 4, 7, 8, 10)
-   - `prompts/planner.md`, `skills/*.md`
-   - `src/planner/*`, `src/browser/actions.js`, `src/llm/router.js`, `src/llm/skills.js`, `src/db/repo.js`, `tests/fixtures/llm/planner.json`
+   - `docs/MASTER_PROMPT.md` (Preamble + Phase 13)
+   - `docs/BASEPLAN.md` (sections 6, 13, 15 only)
+   - `docs/DATA_AND_TRAINING.md`
+   - `docs/PROGRESS.md` (header + Phases 6, 12)
+   - `src/spec/ingest.js`, `src/spec/normalize.js`, `src/export/dataset.js`, `config/llm.json`, `tests/fixtures/llm/vision_judge.json`
+   - Only read `src/server/routes.js` lines 35–100 and `web/index.html` lines 49–65 if updating upload `accept`/file handling, and `src/db/repo.js` exports when wiring `dataset.js`.
    - Never read or print `.env` secrets.
 
-2. Environment & baseline verification:
-   - Run `git log --oneline -10`, `git status`, `git tag`.
-   - Confirm `.env` is present (shared by teammate; do not print it) and run:
-     - `DATABASE_URL=' ' LLM_MOCK='1' npm test` (PowerShell: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`)
-     - `npm run models:check`
-   - Confirm `main` is clean at `phase-7-done` with all 16 test files (58 tests) passing before creating any branch.
+2. Baseline verification before creating the branch:
+   - Run `git status`, `git checkout main`, `git pull --no-rebase origin main`, `git log --oneline -8`, `git tag -l`.
+   - Confirm `.env` exists in repo root (do not print it) and run offline CI tests (Windows PowerShell 5.1 syntax: use `;`, not `&&`):
+     `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
+   - Confirm all 21 test files (72 tests) pass before creating branch `phase-13-formats-export`.
 
-3. Strict rules:
-   - Implement ONLY Phase 8 (`Planner`) on branch `phase-8-planner` created from `main`. Do not start Phase 9.
-   - Follow the Git workflow in `AGENTS.md` (Conventional Commits <= ~150 lines, push frequently, never commit red `npm test`, never stage `.env`/`data/`/`reports/`/`node_modules/`).
-   - Do not modify Phases 0–7 modules unless wiring an explicit import, and do not change `db/migrations/001_init.sql`, `ActionSchema`, or UI color tokens without asking.
-   - All LLM calls must go through `src/llm/router.js`, support `LLM_MOCK=1` offline, redact secrets, record `llm_calls`, and emit `agent_events`.
+3. Strict workflow & scope rules (never sidetrack):
+   - Follow `AGENTS.md` Git workflow (branch `phase-13-formats-export` from `main`, micro-commits <= ~150 lines, Conventional Commits, push every 1–3 commits, no PR, merge `--no-ff` into `main`, tag `phase-13-done`, push `main` and tag). Do NOT follow external pasted "commit every line to main" checklists.
+   - Implement ONLY Phase 13 (`Optional: more spec formats and dataset export`). Do not start Phase 14.
+   - Never change `db/migrations/001_init.sql`, `src/browser/actions.js`, or `web/styles/tokens.css`.
+   - Use actual Neon Postgres in `.env` for live export/DB smoke checks (never substitute a dummy DB for live checks), while keeping offline `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` completely green.
+   - All LLM calls (including image spec extraction via `vision_judge` using `images` payload in `src/llm/router.js`) must go through `src/llm/router.js`, support `LLM_MOCK=1`, redact secrets/PII, and list all new dependencies in `docs/PROGRESS.md`.
 
-4. Phase 8 completion & handoff:
-   - Run Phase 8 acceptance checks (both offline `DATABASE_URL=' ' LLM_MOCK='1' npm test` and real-key verification if requested).
-   - Append Phase 8 entry to `docs/PROGRESS.md` (Done / How to run / New dependencies / Known gaps).
-   - Commit, push branch, merge `--no-ff` into `main`, tag `phase-8-done`, push `main` and the tag.
-   - Report commits, acceptance results, and `PROGRESS.md` entry, then wait for my "go" for Phase 9.
+4. Phase 13 deliverables:
+   - Extra spec parsers in `src/spec/parsers/` + wired into `src/spec/ingest.js` (and `#specFiles` `accept` in `web/index.html`): `.pdf`, `.docx`, OpenAPI `.json`/`.yaml`/`.yml`, `.csv`/`.xlsx` test sheets, and mockup images via `vision_judge` (with fixtures under `tests/fixtures/`).
+   - `src/export/dataset.js` (`npm run export:dataset`): exports ONLY runs with `consent_training = true`, outputs JSONL datasets for trajectories, planner, triage, and healer, performs second-pass redaction + PII scrubbing (`src/db/redact.js` + email/token/credential checks), splits train/validation by site/host, and writes `DATASET_CARD.md`. Write exports under `data/` (already gitignored) or a configurable `--out` path.
+   - Unit/integration tests in `tests/` covering every new spec format under `LLM_MOCK=1` and proving non-consented runs and credential/secret values never appear in exported JSONL files.
+
+5. Phase 13 completion & handoff:
+   - Run `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` plus a live `npm run export:dataset` check against real Neon Postgres (verifying consent gating & zero secret leakage).
+   - Append the Phase 13 entry to `docs/PROGRESS.md` (Done / How to run / New dependencies / Known gaps).
+   - Commit, push `phase-13-formats-export`, merge `--no-ff` into `main`, tag `phase-13-done`, push `main` and the tag.
+   - Report commits, acceptance results, and the `PROGRESS.md` entry, then wait for my "go" for Phase 14.
 ```
 
-For **Phases 9–14**, paste the same structure replacing `8` with `<N>`, `phase-8-planner` with `phase-<N>-<short-name>`, and updating the file list to only the modules Phase `<N>` touches.
+---
+
+## 5. Kickstart Note for Phase 14 (After Phase 13)
+
+Once `phase-13-done` is merged to `main`, start Phase 14 on branch `phase-14-submission` reading ONLY `AGENTS.md`, `docs/HANDOFF.md`, `docs/MASTER_PROMPT.md` (Preamble + Phase 14), `docs/CHALLENGE.md`, `docs/OPERATIONS_EVIDENCE.md`, `docs/RESEARCH_LOG.md`, and `docs/PROGRESS.md`, delivering `docs/ARCHITECTURE.md` (Mermaid + exported PNG/SVG), `docs/OVERVIEW.md`, `README.md` with screenshots & quickstart, git-history secret scan, `LICENSE`, dead-code cleanup, friendly error-handling polish, `docs/CHALLENGE.md` checklist completion, and the Design → Build → Operate walkthrough video script.
