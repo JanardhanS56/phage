@@ -1,6 +1,18 @@
 {
   "hasIssue": false,
   "severity": "info",
-  "summary": "Layout renders without overlapping controls or clipped text.",
-  "confidence": 0.9
+  "summary": "Login mockup shows email input, password input, remember-me checkbox, and Sign in button.",
+  "confidence": 0.9,
+  "requirements": [
+    {
+      "text": "Login form displays an email input, a masked password input, and a Sign in submit button.",
+      "section": "Authentication",
+      "confidence": 0.9
+    },
+    {
+      "text": "Remember me checkbox is optional and Forgot password link navigates to password recovery.",
+      "section": "Authentication",
+      "confidence": 0.85
+    }
+  ]
 }
