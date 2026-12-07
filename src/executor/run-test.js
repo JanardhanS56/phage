@@ -223,12 +223,7 @@ export async function runTestCase({
     );
   }
 
-  const roleCtx = await createRoleContext(browser, role, {
-    config,
-    storageState,
-    allowPrivateTargets: config.allowPrivateTargets,
-  });
-
+  let roleCtx = null;
   const consoleErrors = [];
   let page;
   let heals = 0;
@@ -237,6 +232,11 @@ export async function runTestCase({
   const updatedSteps = [];
 
   try {
+    roleCtx = await createRoleContext(browser, role, {
+      config,
+      storageState,
+      allowPrivateTargets: config.allowPrivateTargets,
+    });
     page = await roleCtx.newPage();
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -387,7 +387,7 @@ export async function runTestCase({
       screenshotArtifactId: ev.screenshotArtifactId,
     };
   } finally {
-    await roleCtx.close().catch(() => {});
+    await roleCtx?.close().catch(() => {});
   }
 }
 
@@ -415,6 +415,9 @@ export async function runTestSuite({
       const idx = cursor;
       cursor += 1;
       const tc = testCases[idx];
+      if (typeof currentBrowser?.isConnected === 'function' && !currentBrowser.isConnected() && typeof ensureBrowser === 'function') {
+        currentBrowser = await ensureBrowser(true);
+      }
       let res = await runTestCase({ ...sharedOpts, browser: currentBrowser, testCase: tc, signal });
 
       const crashed =
