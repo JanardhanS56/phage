@@ -58,6 +58,11 @@ function showError(msg) {
   errorBanner.classList.remove('hidden');
 }
 
+function clearBanner() {
+  errorBanner.classList.add('hidden');
+  errorBanner.innerHTML = '';
+}
+
 function matchesFilter(evt, filter) {
   if (filter === 'all') return true;
   if (filter === 'actions') return ['action', 'intent', 'observation'].includes(evt.type);
@@ -207,11 +212,19 @@ function ingestEvent(evt) {
     if (evt.payload?.state === 'ANSWERED') {
       closeAskModal({ clearPinned: true });
       if (evt.payload.runStatus) updateStatusUi(evt.payload.runStatus);
+    } else if (evt.payload?.state === 'RATE_LIMITED') {
+      showError(evt.payload.message || 'All LLM providers are rate-limited; waiting for cooldown.');
+      streamStateEl.textContent = 'Waiting (rate-limited)...';
+      updateStatusUi('waiting_user');
     } else if (evt.payload?.state === 'INTAKE' || evt.payload?.state === 'EXPLORE') {
+      clearBanner();
       updateStatusUi('running');
     } else if (evt.payload?.state === 'CANCELLED') {
       updateStatusUi('cancelled');
     }
+  } else if (evt.type === 'llm_call' && evt.payload?.ok) {
+    clearBanner();
+    streamStateEl.textContent = 'Stream live';
   } else if (evt.type === 'done') {
     currentRun.finished_at = evt.ts || new Date().toISOString();
     updateStatusUi(evt.payload?.status || 'done');

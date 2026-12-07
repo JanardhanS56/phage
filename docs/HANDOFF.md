@@ -1,43 +1,34 @@
-# Phage – Teammate Handoff Guide (Start at Phase 8)
+# Phage – Developer Handoff Guide & Open Issues (Post–Phase 14)
 
-Current checkpoint on `main`: **`phase-7-done`** (Phases `0`–`7` + `3.5` complete, merged, tagged, and pushed; `16` test files, `58` tests passing offline and with live DB/keys).
+Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `24` test files, `81` tests passing offline, `0` npm high-severity vulnerabilities, `0` non-test secrets in git history).
 
 ---
 
-## 1. First-Time Machine Setup (With Shared `.env`)
+## 1. Environment & Baseline Check
 
-1. Clone the repository and check out `main`:
-   ```bash
-   git clone https://github.com/JanardhanS56/phage.git
-   cd phage
+1. Ensure you are on up-to-date `main`:
+   ```powershell
    git checkout main
-   git pull origin main
+   git pull --no-rebase origin main
+   git status
+   git log --oneline -12
+   git tag -l
    ```
-2. Place the shared `.env` file in the repository root (`d:\phage\.env` or `./.env`). Never commit it (`.gitignore` excludes `.env`, `data/`, `reports/`, `node_modules/`).
-3. Install dependencies and Playwright Chromium (Node `>= 20`):
-   ```bash
-   npm ci
-   npx playwright install chromium
+2. Confirm `.env` exists in the repo root (do **not** read or print `.env` secrets; Neon Postgres URL and NVIDIA/OpenRouter/Groq keys are configured there). Never stage or commit `.env`, `data/`, `reports/`, or `node_modules/`.
+3. Verify offline CI test mode (PowerShell 5.1 uses `;`, not `&&`):
+   ```powershell
+   $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
    ```
-4. Verify offline CI test mode (must always pass with no DB and no network):
-   - Windows PowerShell:
-     ```powershell
-     $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
-     ```
-   - bash/zsh:
-     ```bash
-     DATABASE_URL=' ' LLM_MOCK=1 npm test
-     ```
-5. Verify live `.env` connections (optional sanity check before Phase 8 live runs):
-   ```bash
-   npm run migrate       # Idempotent; 001_init.sql is already applied on Neon
-   npm run models:check  # Confirms NVIDIA, OpenRouter, and Groq keys + config/llm.json IDs
-   npm run llm:ping      # Makes one fast-tier JSON health check call
-   ```
+   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `24 passed (24)` test files, `81 passed (81)` tests.
+4. For live DB / LLM checks (from a network whose DNS allows `*.neon.tech`):
+   - `npm run migrate` (idempotent SQL migration check)
+   - `npm run models:check` (checks `config/llm.json` model IDs against provider `/models`)
+   - `npm run llm:ping` (single structured JSON test call)
+   - `npm run export:dataset -- --out data/export-live`
 
 ---
 
-## 2. Current State (Phases 0–7 Built & Verified)
+## 2. Current State (Phases 0–14 Built & Verified)
 
 | Phase | Tag | Implemented Modules |
 |---|---|---|
@@ -50,72 +41,109 @@ Current checkpoint on `main`: **`phase-7-done`** (Phases `0`–`7` + `3.5` compl
 | 5 Browser | `phase-5-done` | `src/browser/{session,snapshot,actions,vault,guards,secret-scan,detectors}.js` |
 | 6 Spec Ingestion | `phase-6-done` | `src/spec/{ingest,normalize}.js`, `src/spec/parsers/{gherkin,user-stories,markdown,text}.js`, wired into `POST /api/runs` |
 | 7 Explorer & Auth | `phase-7-done` | `src/orchestrator/ask.js`, `src/explorer/{crawl,login-detect,auth,sitemap}.js` |
-
-### Remaining Phases (8–14)
-- **Phase 8 (Next):** `src/planner/schema.js`, `src/planner/plan.js` (stubbed)
-- **Phase 9:** `src/executor/{run-test,locate,heal,operator}.js` (stubbed) + wire Phases 6–9 into `src/orchestrator/run.js`
-- **Phase 10:** `src/triage/triage.js`, `src/report/build.js`, `web/report.html`, `PATCH /api/findings/:id`
-- **Phase 11:** `src/ops/{metrics,diagnostics}.js`, `web/ops.html`, `docs/OPERATIONS_EVIDENCE.md`
-- **Phase 12:** `benchmarks/*.json`, `src/eval/{evaluate,metrics}.js`
-- **Phase 13 (Optional):** PDF/DOCX/OpenAPI/CSV/image spec parsers + `src/export/dataset.js`
-- **Phase 14:** Diagrams, `docs/ARCHITECTURE.md`, `docs/OVERVIEW.md`, hygiene & submission checklist
+| 8 Planner | `phase-8-done` | `src/planner/{schema,postprocess,plan}.js`, `prompts/planner.md` |
+| 9 Executor & Replay | `phase-9-done` | `src/executor/{locate,heal,operator,run-test}.js`, replay via `POST /api/runs { replay_of }` |
+| 10 Triage & Report | `phase-10-done` | `src/triage/triage.js`, `src/report/{build.js,templates/{markdown,html}.js}`, `web/report.html`, `PATCH /api/findings/:id` |
+| 11 Operate | `phase-11-done` | `src/ops/{metrics,diagnostics}.js`, `web/ops.html`, `/metrics`, `/api/ops/summary`, `/api/runs/:id/diagnostics`, `docs/OPERATIONS_EVIDENCE.md` |
+| 12 Eval & Evidence | `phase-12-done` | `benchmarks/{satvam,train-resque}.json`, `src/eval/{metrics,evaluate,aggregate}.js`, ablation flags, Section 1 metrics in `docs/OPERATIONS_EVIDENCE.md` |
+| 13 Formats & Export | `phase-13-done` | `src/spec/parsers/{pdf,docx,openapi,spreadsheet,image}.js`, `prompts/vision_spec.md`, `src/export/dataset.js`, `tests/{spec-extra,export}.test.js` |
+| 14 Polish & Submission | `phase-14-done` | `docs/{ARCHITECTURE,OVERVIEW,VIDEO_SCRIPT}.md`, `docs/diagrams/*`, `docs/screenshots/*`, `README.md`, `LICENSE`, `src/orchestrator/errors.js`, `tests/error-polish.test.js` |
 
 ---
 
-## 3. Rules to Avoid Mistakes & Sidetracking
+## 3. Open Issues & Gaps (GitHub-Issue-Ready Backlog)
 
-1. **One phase at a time.** Start with Phase 8 ONLY. Do not jump into Phase 9 while implementing Phase 8.
-2. **Do not rewrite Phases 0–7.** Reuse existing APIs:
-   - LLM calls: `complete(...)` in `src/llm/router.js` (never import `openai` elsewhere)
-   - Skills: `selectSkills(...)` in `src/llm/skills.js`
-   - Browser & safety: `launchBrowser`, `createRoleContext`, `captureSnapshot`, `executeAction`, `createVault`, `createRunGuards`, `attachDetectors`, `collectFindings`
-   - Explorer & auth: `crawlSite`, `buildSiteMap`, `detectLoginWall`, `authenticateRole`, `askUser`
-   - DB & events: `src/db/repo.js` + `emit(...)` in `src/orchestrator/events.js` (all writes automatically call `redact()`)
-3. **Never change `db/migrations/001_init.sql`, the Action protocol (`src/browser/actions.js`), or `web/styles/tokens.css`** without explicit user approval.
-4. **Keep `tests/orchestrator.test.js`, `tests/server.test.js`, and `tests/e2e-phase2.test.js` green** — pass `llmMock: true` in unit test route configs and preserve `executeRun(..., { inspectPage })` compatibility until Phase 9 replaces the placeholder pipeline cleanly.
-5. **Git workflow (`AGENTS.md`):**
-   - Branch `phase-<N>-<short-name>` from up-to-date `main` (e.g. `phase-8-planner`)
-   - Small Conventional Commits (`<= ~150` lines each), never commit red `npm test`, push every 1–3 commits
-   - Before every commit run `git status` and ensure `.env`, `data/`, `reports/`, `node_modules/` are NOT staged
-   - End of phase: append entry to `docs/PROGRESS.md`, merge `--no-ff` into `main`, tag `phase-<N>-done`, push `main` and tag.
+Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<issue-short-name>`) off `main`:
+
+### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification
+- **Context:** `Dockerfile` (`mcr.microsoft.com/playwright:v1.65.2-noble`), `.dockerignore`, `/healthz`, `ACCESS_PASSCODE`, `rateLimitRuns`, and `ssrf.js` are built and CI-tested (`docker build -t phage:ci .`), and locally verified behind `ACCESS_PASSCODE`.
+- **Gap:** Live deployment to Infriqa Managed hosting (`Ship Console` / container host) has not been executed yet (an earlier Infriqa Studio remote coding task failed with `litellm.BadRequestError` on `model=infriqa-strong`).
+- **Acceptance Criteria:**
+  - Deploy `main` to Infriqa (or fallback container host) with `--ipc=host` / `--shm-size=1gb`, `ACCESS_PASSCODE`, `APP_SECRET`, `DATABASE_URL`, `ALLOW_PRIVATE_TARGETS=0`, and persistent `ARTIFACTS_DIR` volume.
+  - Verify live HTTPS URL: `/healthz` returns `200`, unauthenticated `/api/runs` returns `401`, `/login.html` unlocks, long-lived SSE `/api/runs/:id/events` does not drop prematurely behind the host proxy, and a real Chromium QA run completes cleanly.
+  - Record live URL, Docker build time, and rollback steps in `docs/OPERATIONS_EVIDENCE.md` Section 5 and tick the live-URL item in `docs/CHALLENGE.md`.
+
+### Issue 2: Live Neon Postgres `npm run export:dataset` Verification (Blocked Locally by DNS `RCODE_REFUSED`)
+- **Context:** `src/export/dataset.js` (`exportDataset`) passes all offline unit/integration checks (`tests/export.test.js`) for `consent_training = true` gating, host-level `train`/`val` splits, `DATASET_CARD.md`, and second-pass PII/secret scrubbing.
+- **Gap:** Live `npm run export:dataset -- --out data/export-live` against Neon Postgres failed on the previous dev machine with `getaddrinfo ENOTFOUND ep-lucky-tooth-bivfquy4-pooler.c-5.ap-southeast-1.aws.neon.tech` (`RCODE_REFUSED` from the local/router DNS resolver, while `1.1.1.1` resolves the endpoint).
+- **Acceptance Criteria:**
+  - From a host/DNS resolver allowing `*.neon.tech` (e.g. `1.1.1.1` / `8.8.8.8`), run `npm run migrate` and `npm run export:dataset -- --out data/export-live`.
+  - Confirm at least one consented run and one non-consented run exist in Neon, verify non-consented run IDs/URLs and secret values never appear in `data/export-live/*.jsonl` or `DATASET_CARD.md`, and update `docs/PROGRESS.md`.
+
+### Issue 3: Live Multimodal `vision_judge` & OpenRouter End-to-End Verification
+- **Context:** `src/spec/parsers/image.js` routes image mockups through `complete({ role: 'vision_judge', images: [...] })` in `src/llm/router.js` and passes under `LLM_MOCK=1` and a mocked `clientFactory` (`tests/spec-extra.test.js`). `npm run models:check` previously verified NVIDIA, OpenRouter, and Groq model listings.
+- **Gap:** Live `vision_judge` API calls with a real wireframe PNG/JPG against `nvidia/nemotron-3.5-super-vl-120b-a12b` and `openrouter` (`nvidia/nemotron-3.5-super-vl:free`) plus live OpenRouter chat completions have not yet been executed end-to-end.
+- **Acceptance Criteria:**
+  - Smoke-test `parseImageMockup` with a real UI mockup screenshot against live `vision` tier (`LLM_MOCK=0`) and verify JSON-mode compatibility (`response_format` vs prompt-only JSON on vision endpoints).
+  - Smoke-test an `openrouter` chat candidate live and record results in `docs/OPERATIONS_EVIDENCE.md`.
+
+### Issue 4: `train-resque` Benchmark, Authenticated Site & Human-Labelled Precision Evaluation
+- **Context:** `benchmarks/satvam.json` has measured `baseline`, `optimised`, `replay-opt`, and `LLM_FAULT_RATE=0.3` runs recorded in `docs/OPERATIONS_EVIDENCE.md`.
+- **Gap:** `benchmarks/train-resque.json` has not been evaluated live via `npm run eval -- --bench train-resque`, `precision` in `docs/OPERATIONS_EVIDENCE.md` is still `-` (requires labelling findings via `PATCH /api/findings/:id`), and no authenticated multi-role benchmark site has been evaluated live against Neon.
+- **Acceptance Criteria:**
+  - Run `npm run eval -- --bench train-resque --repeat 1 --experiment optimised`, label findings in `web/report.html` (`true_bug` / `false_positive` / `bad_test`), re-run `node src/eval/aggregate.js`, and update `docs/OPERATIONS_EVIDENCE.md` and `docs/RESEARCH_LOG.md`.
+  - Add/verify an authenticated benchmark target (or planted-bug target) with credentials supplied only via `ask_user` / memory vault.
+
+### Issue 5: Bounded Auto-Wait-and-Retry for `ALL_PROVIDERS_RATE_LIMITED` & Reload Persistence
+- **Context:** `src/llm/router.js` detects when all provider keys are cooling down, emits `status: { state: 'RATE_LIMITED', retryAfterMs }`, and throws `ALL_PROVIDERS_RATE_LIMITED`; `web/js/run.js` displays the waiting banner on live SSE.
+- **Gap:** `complete()` does not yet optionally wait out a short cooldown (up to e.g. `RATE_LIMIT_MAX_WAIT_MS`, respecting `AbortSignal`) and retry automatically before failing the run; additionally, refreshing `web/run.html` mid-cooldown restores `run.status` from `runs` without restoring the `RATE_LIMITED` banner unless inferred from recent `agent_events`.
+- **Acceptance Criteria:**
+  - Add opt-in `waitOnRateLimitMs` / `RATE_LIMIT_MAX_WAIT_MS` in `src/llm/router.js` (default `0` in tests, bounded in live runs, abortable via `signal`), plus `web/js/run.js` hydration check on the latest `agent_events` item when loading a running/waiting run.
+  - Add unit + SSE tests in `tests/error-polish.test.js`.
+
+### Issue 6: Real Postgres Service Container in GitHub Actions CI (`TEST_DATABASE_URL`)
+- **Context:** Offline CI (`DATABASE_URL=' ' LLM_MOCK=1 npm test`) mocks `pg` pools in `tests/db.test.js`, `tests/export.test.js`, and `tests/ops.test.js`.
+- **Gap:** `.github/workflows/ci.yml` does not run a Postgres service container, so real SQL syntax, constraints, foreign keys, and migrations (`db/migrations/001_init.sql`, `src/db/repo.js`, `src/export/dataset.js`, `src/ops/metrics.js`) are not exercised against live Postgres in CI.
+- **Acceptance Criteria:**
+  - Add a `postgres:16` service job (or step) in `.github/workflows/ci.yml` setting `TEST_DATABASE_URL` and running `npm run migrate` + DB/export integration tests against real Postgres.
+
+### Issue 7: Chromium E2E Coverage for Phase 14 UI Banners & Walkthrough Video Recording
+- **Context:** `tests/error-polish.test.js` covers `GET /api/system/status`, `classifyNavigationError`, `detectBotBlockSignals`, and `RATE_LIMITED` events; `docs/VIDEO_SCRIPT.md` is written.
+- **Gap:** No Playwright browser test verifies `#system-banner` rendering in `web/index.html` when keys are missing or the `RATE_LIMITED` waiting UI state in `web/run.html`; the 4-minute Unstop walkthrough video still needs to be recorded and uploaded.
+- **Acceptance Criteria:**
+  - Extend `tests/error-polish.test.js` (or `tests/e2e-phase2.test.js`) with Playwright assertions for `#system-banner` on `/` and `RATE_LIMITED` waiting UI on `/run.html`.
+  - Record and upload the walkthrough video per `docs/VIDEO_SCRIPT.md` and tick the final item in `docs/CHALLENGE.md`.
+
+### Issue 8: Optional QLoRA Fine-Tuning Validation on Exported Datasets
+- **Context:** `npm run export:dataset` produces site-split `triage.jsonl`, `healer.jsonl`, `planner.jsonl`, and `trajectories.jsonl` plus `DATASET_CARD.md`.
+- **Gap:** No Kaggle/Colab T4 QLoRA fine-tune has been run yet on accumulated consented runs to compare a fine-tuned small open model (`fast` tier in `config/llm.json`) against the current baseline in `docs/RESEARCH_LOG.md`.
+- **Acceptance Criteria:**
+  - Once sufficient labelled findings / healed steps exist, train a QLoRA triage or healer adapter, serve via OpenAI-compatible endpoint in `config/llm.json`, run `npm run eval`, and record the comparison in `docs/RESEARCH_LOG.md`.
 
 ---
 
-## 4. Antigravity Prompt for Teammate (Workspace Setup + Phase 8)
+## 4. Master Kickstart Prompt for the Next Developer
 
-Paste this prompt into a fresh Antigravity conversation in the cloned `phage` workspace:
+Paste this prompt into a fresh chat in `c:\PROJECTS\Phage`:
 
 ```text
-You are taking over as lead developer of "Phage" (AI QA engineer) starting at Phase 8. Phases 0–7 are already complete and tagged (`phase-7-done`) on `main`.
+You are taking over as lead developer of "Phage" (an AI QA engineer) at tag `phase-14-done`. Phases 0–14 (plus 3.5) are complete, merged to `main`, and pushed to `origin`, with 24 test files (81 tests) passing offline (`$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`), 0 high-severity npm vulnerabilities, and 0 secrets in non-test git history.
 
-1. Context load (read ONLY these before doing anything):
+1. Focused context load (read these before editing):
    - `AGENTS.md`
-   - `docs/HANDOFF.md`
+   - `docs/HANDOFF.md` (this file — contains current state and Issues 1–8)
    - `docs/PROGRESS.md`
-   - `docs/MASTER_PROMPT.md` (Preamble + Phase 8)
-   - `docs/BASEPLAN.md` (sections 3, 4, 7, 8, 10)
-   - `prompts/planner.md`, `skills/*.md`
-   - `src/planner/*`, `src/browser/actions.js`, `src/llm/router.js`, `src/llm/skills.js`, `src/db/repo.js`, `tests/fixtures/llm/planner.json`
+   - `docs/OPERATIONS_EVIDENCE.md`
+   - `docs/CHALLENGE.md` and `docs/DEPLOY.md`
    - Never read or print `.env` secrets.
 
-2. Environment & baseline verification:
-   - Run `git log --oneline -10`, `git status`, `git tag`.
-   - Confirm `.env` is present (shared by teammate; do not print it) and run:
-     - `DATABASE_URL=' ' LLM_MOCK='1' npm test` (PowerShell: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`)
-     - `npm run models:check`
-   - Confirm `main` is clean at `phase-7-done` with all 16 test files (58 tests) passing before creating any branch.
+2. Baseline verification:
+   - Run (Windows PowerShell 5.1 uses `;`, not `&&`):
+     `git status; git checkout main; git pull --no-rebase origin main; git log --oneline -10; git tag -l`
+   - Verify offline CI baseline:
+     `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
+     Confirm `24 passed (24)` test files and `81 passed (81)` tests.
 
 3. Strict rules:
-   - Implement ONLY Phase 8 (`Planner`) on branch `phase-8-planner` created from `main`. Do not start Phase 9.
-   - Follow the Git workflow in `AGENTS.md` (Conventional Commits <= ~150 lines, push frequently, never commit red `npm test`, never stage `.env`/`data/`/`reports/`/`node_modules/`).
-   - Do not modify Phases 0–7 modules unless wiring an explicit import, and do not change `db/migrations/001_init.sql`, `ActionSchema`, or UI color tokens without asking.
-   - All LLM calls must go through `src/llm/router.js`, support `LLM_MOCK=1` offline, redact secrets, record `llm_calls`, and emit `agent_events`.
+   - Follow `AGENTS.md`: never commit `.env`, `data/`, `reports/`, or `node_modules/`; never execute LLM-generated code; route all LLM calls through `src/llm/router.js`; pass all DB/log writes through `redact()`; never change `db/migrations/001_init.sql` (add numbered `002_*.sql` migrations if schema changes are needed), `src/browser/actions.js`, or `web/styles/tokens.css` without asking first.
+   - Work on ONE GitHub issue at a time from `docs/HANDOFF.md` Section 3 on a dedicated branch (`fix/<short-name>` or `feat/<short-name>`) using Conventional Commits micro-commits (`<= ~150` lines), pushing every 1–3 commits, verifying `npm test` + live checks before merging `--no-ff` back to `main`.
 
-4. Phase 8 completion & handoff:
-   - Run Phase 8 acceptance checks (both offline `DATABASE_URL=' ' LLM_MOCK='1' npm test` and real-key verification if requested).
-   - Append Phase 8 entry to `docs/PROGRESS.md` (Done / How to run / New dependencies / Known gaps).
-   - Commit, push branch, merge `--no-ff` into `main`, tag `phase-8-done`, push `main` and the tag.
-   - Report commits, acceptance results, and `PROGRESS.md` entry, then wait for my "go" for Phase 9.
+4. Current priority order:
+   - Issue 1: Deploy `main` to Infriqa Managed hosting and verify `/healthz`, `ACCESS_PASSCODE`, SSE streaming, persistent `ARTIFACTS_DIR`, and a live Chromium run.
+   - Issue 2: Verify `npm run export:dataset -- --out data/export-live` against Neon Postgres from a host/DNS allowing `*.neon.tech`.
+   - Issue 3: Run live `vision_judge` mockup extraction + OpenRouter completion smoke tests.
+   - Issue 4: Run `npm run eval -- --bench train-resque` and labelled finding precision checks.
+   - Issues 5–8: Auto-wait cooldown retry + reload hydration, CI Postgres service (`TEST_DATABASE_URL`), Playwright UI banner E2E + walkthrough video (`docs/VIDEO_SCRIPT.md`), and optional QLoRA validation.
+
+Wait for me to tell you which Issue number (#1–#8) to start with before making edits.
 ```
-
-For **Phases 9–14**, paste the same structure replacing `8` with `<N>`, `phase-8-planner` with `phase-<N>-<short-name>`, and updating the file list to only the modules Phase `<N>` touches.

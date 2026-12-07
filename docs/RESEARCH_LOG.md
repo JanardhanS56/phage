@@ -14,6 +14,9 @@ Keep adding to this file as you build. Suggested report outline:
 ## Experiment log
 | Date | Experiment | Config | Sites | Result | Notes |
 |---|---|---|---|---|---|
+| 2026-12-07 | `baseline` | `--baseline` (smart tier, cache off, max-pages 3, max-tests 4) | `https://satvam.vercel.app/` | `validTestRate=75%`, `bugDetect=100%`, `reqCov=67%`, `5` LLM calls (`2` planner), `10,066` tokens, `0%` cache hit, `125,911 ms` | Run `84a47525-75be-4294-adc7-7ce974d4d0ab` |
+| 2026-12-07 | `optimised` | Layered router (`fast`/`smart`), prompt cache on, max-pages 3, max-tests 4 | `https://satvam.vercel.app/` | `validTestRate=75%`, `bugDetect=100%`, `reqCov=67%`, `5` LLM calls (`2` planner), `7,623` tokens (`-24.3%`), `20%` cache hit, `113,063 ms` (`-10.2%`) | Run `0a7e9fed-3759-42f6-8066-c1ae44e481dd` |
+| 2026-12-07 | `replay-opt` | Full + `--replay` (`2` repeats, max-pages 3, max-tests 4) | `https://satvam.vercel.app/` | Avg `75%` valid tests, `3` LLM calls (`0` planner on replay), `4,747` tokens (`-52.8%`), `38%` cache hit, `50,021 ms` (`-60.3%`) | Runs `7290cbb9-6f76-466e-829a-5c3d1d26e17b`, `0a28b006-2b7a-41b6-9f85-ccb3f37ba4ed` |
 
 ## Decisions and why
-- (date) Decision, alternatives considered, reason.
+- 2026-12-07: Deterministic parsers + exact/fuzzy semantic locators run before any LLM call; only `planner` and `triage` default to `smart` tier while `spec_normalizer`, `explorer`, `healer`, and initial `operator` steps run on `fast`, reducing live tokens by `24.3%` on fresh runs and `52.8%` across replay pairs without losing issue detection.

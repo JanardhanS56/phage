@@ -7,6 +7,7 @@ import { getConfig } from '../config.js';
 import { redact } from '../db/redact.js';
 import { insertFinding, upsertSitePage } from '../db/repo.js';
 import { getRunVault, registerRunVault } from '../orchestrator/ask.js';
+import { classifyNavigationError, detectBotBlockSignals } from '../orchestrator/errors.js';
 import { emit } from '../orchestrator/events.js';
 import { authenticateRole } from './auth.js';
 import { detectLoginWall } from './login-detect.js';
@@ -180,7 +181,23 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       try {
         response = await page.goto(targetNorm, { waitUntil: 'domcontentloaded', timeout: 15_000 });
         await page.waitForLoadState('load', { timeout: 1000 }).catch(() => {});
-      } catch {
+      } catch (err) {
+        const classified = classifyNavigationError(err, { url: targetNorm });
+        const msg = classified?.message || err?.message || `Failed to load ${targetNorm}`;
+        if (runId && db) {
+          await emit(
+            runId,
+            {
+              type: 'warning',
+              role: 'explorer',
+              payload: { kind: classified?.kind || 'navigation_error', url: targetNorm, message: msg },
+            },
+            { db },
+          ).catch(() => {});
+        }
+        if (pages.length === 0 && queue.length === 0) {
+          throw new Error(msg);
+        }
         continue;
       }
 
@@ -191,12 +208,20 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       let meta = await extractDomMetadata(page, baseOrigin);
       const statusCode = response?.status?.() ?? lastMainStatus;
 
-      let loginCheck = await detectLoginWall(page, {
-        response,
+      const botBlock = detectBotBlockSignals({
         statusCode,
-        snapshot,
-        requestedUrl: targetNorm,
+        title: snapshot.title,
+        bodyText: snapshot.textExcerpt,
       });
+
+      let loginCheck = botBlock.blocked
+        ? { isLoginWall: false, reasons: [], hasSignup: false, hasForgotPassword: false }
+        : await detectLoginWall(page, {
+            response,
+            statusCode,
+            snapshot,
+            requestedUrl: targetNorm,
+          });
 
       if (loginCheck.isLoginWall) {
         loginWalls.push({ requestedUrl: targetNorm, url: finalUrl, ...loginCheck });
@@ -250,6 +275,28 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       }
 
       const pageFindings = options.noPassive ? [] : await collectFindings(page, options.detectorOptions);
+      if (botBlock.blocked) {
+        const blockMsg = `Automated access was blocked at ${finalUrl} (${botBlock.reason}).`;
+        pageFindings.push({
+          kind: 'passive',
+          detector: 'bot_block',
+          severity: 'info',
+          title: 'Target site blocked automated browser (anti-bot/WAF)',
+          explanation: blockMsg,
+          pageUrl: finalUrl,
+        });
+        if (runId && db) {
+          await emit(
+            runId,
+            {
+              type: 'warning',
+              role: 'explorer',
+              payload: { kind: 'bot_blocked', url: finalUrl, message: blockMsg },
+            },
+            { db },
+          ).catch(() => {});
+        }
+      }
       allFindings.push(...pageFindings);
 
       const finalNorm = normalizeUrl(finalUrl, finalUrl, baseOrigin);

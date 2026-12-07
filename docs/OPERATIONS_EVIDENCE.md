@@ -1,6 +1,6 @@
 # Operational evidence (fill in during Phases 11–12)
 
-Judges want proof of diagnostics and performance/cost improvements. Collect real numbers here and screenshot the Ops page.
+Judges want proof of diagnostics and performance/cost improvements. Collect real numbers here and screenshot the Ops page (`docs/screenshots/ops.png`).
 
 ## 1. Cost and speed: baseline vs optimised
 Same site (`https://satvam.vercel.app/`, `benchmarks/satvam.json`, `--max-pages 3 --max-tests 4`), same spec (`benchmarks/specs/satvam.md`). Baseline (`84a47525-75be-4294-adc7-7ce974d4d0ab`) = every role on `smart` tier, cache off (`--baseline`). Optimised (`0a7e9fed-3759-42f6-8066-c1ae44e481dd`) = default Phage layered router + cache (`replay-opt` replay run: `0a28b006-2b7a-41b6-9f85-ccb3f37ba4ed`, average `wallTimeMs`: `50,021 ms`).
@@ -38,9 +38,11 @@ Set `LLM_FAULT_RATE=0.3` (random 429/5xx on provider calls) and run a full test.
 - [x] Passcode gate on the live URL (`src/security/passcode.js` + `tests/passcode.test.js`)
 - [x] SSRF guard tested (localhost, 169.254.169.254, private ranges, redirects) (`src/security/ssrf.js` + `tests/ssrf.test.js`)
 - [x] Per-IP rate limit and runs/hour cap (`src/security/ratelimit.js` + `tests/ratelimit.test.js`)
-- [ ] No secrets in repo history (scan before making the repo public)
-- [ ] `npm audit` in CI
+- [x] No secrets in repo history (scanned all non-test git history commits in Phase 14: 0 matches; `.env` verified gitignored)
+- [x] `npm audit` in CI (`.github/workflows/ci.yml` runs `npm audit --audit-level=high`; verified 0 vulnerabilities)
 - [x] Credentials absent from events, logs, DB and llm_calls (automated test) (`tests/redact.test.js`, `tests/explorer.test.js`, `tests/ops.test.js`)
 
 ## 5. Deployment/CI
-- CI run link, Docker build time, deploy method on Infriqa, rollback procedure, env var handling.
+- **CI Pipeline (`.github/workflows/ci.yml`):** Runs `npm ci`, `npx playwright install --with-deps chromium`, `npm test` (`LLM_MOCK=1`), `npm audit --audit-level=high` (`0` vulnerabilities verified locally on 2026-12-07), and `docker build -t phage:ci .` on pushes to `main` and pull requests.
+- **Container & Security Config (`Dockerfile`, `docs/DEPLOY.md`):** Based on `mcr.microsoft.com/playwright:v1.65.2-noble`, runs `npm run migrate && npm start`, exposes `GET /healthz` healthcheck, and enforces `ACCESS_PASSCODE`, `APP_SECRET`, `RATE_LIMIT_RUNS_PER_HOUR`, `ALLOW_PRIVATE_TARGETS=0`, and `ARTIFACTS_DIR` volume persistence.
+- **Live Infriqa Deploy Status:** Container verified locally behind `ACCESS_PASSCODE`; live Infriqa Managed hosting deploy (`Ship Console` → `Create app for this repo`), live URL, Docker build timing, and SSE proxy timeout check remain open as **Issue 1** in `docs/HANDOFF.md`.

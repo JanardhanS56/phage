@@ -31,6 +31,7 @@ import {
   submitUserAnswer,
   triggerTestAsk,
 } from './ask.js';
+import { classifyNavigationError } from './errors.js';
 import { emit } from './events.js';
 import { STATES, transition } from './states.js';
 
@@ -121,7 +122,13 @@ async function captureInitialObservation({ browser, url, runId, config, db, stor
   });
   try {
     const page = await roleCtx.newPage();
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+    } catch (err) {
+      const classified = classifyNavigationError(err, { url });
+      if (classified) throw new Error(classified.message);
+      throw err;
+    }
     const finalUrl = page.url();
     const title = await page.title().catch(() => '');
     const snapshotRaw = await page.locator('body').ariaSnapshot().catch(() => '');
