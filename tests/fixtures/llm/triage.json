@@ -1,7 +1,8 @@
 {
-  "kind": "app_bug",
+  "verdict": "app_bug",
   "severity": "major",
+  "confidence": 0.85,
   "title": "Server returned 500 on valid form submission",
-  "explanation": "Requirement REQ-1 specifies successful submission, but observed response was HTTP 500.",
-  "confidence": 0.85
+  "explanation": "Requirement R1 specifies successful submission, but observed response was HTTP 500.",
+  "evidence": ["HTTP 500 response on POST /submit", "Console error logged on form submit"]
 }
