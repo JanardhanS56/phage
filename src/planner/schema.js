@@ -157,6 +157,17 @@ function formatIssues(issues = []) {
 function normalizeStepInput(rawStep) {
   if (!rawStep || typeof rawStep !== 'object' || Array.isArray(rawStep)) return rawStep;
   const step = { ...rawStep };
+  if (step.target && typeof step.target === 'object' && !Array.isArray(step.target) && Object.keys(step.target).length === 0) {
+    delete step.target;
+  }
+  if (step.action === 'navigate' && !step.url && step.target?.value) {
+    step.url = String(step.target.value);
+    delete step.target;
+  }
+  if ((step.action === 'fill' || step.action === 'select') && step.value === undefined && step.expected !== undefined) {
+    step.value = String(step.expected);
+    delete step.expected;
+  }
   if (step.action === 'assert' && step.expected === undefined && step.expect !== undefined) {
     step.expected = step.expect;
   }
