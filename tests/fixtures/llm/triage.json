@@ -1,0 +1,7 @@
+{
+  "kind": "app_bug",
+  "severity": "major",
+  "title": "Server returned 500 on valid form submission",
+  "explanation": "Requirement REQ-1 specifies successful submission, but observed response was HTTP 500.",
+  "confidence": 0.85
+}
