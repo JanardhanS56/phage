@@ -35,12 +35,18 @@ export function createRunQueue(options = {}) {
     while (active.size < maxConcurrent && queue.length > 0) {
       const item = queue.shift();
       if (!item) break;
-      const { runId, db } = item;
+      const { runId, db, config } = item;
       const controller = new AbortController();
       const runner = getRunner();
 
       const promise = Promise.resolve()
-        .then(() => runner(runId, { signal: controller.signal, db: getDb(db) }))
+        .then(() =>
+          runner(runId, {
+            signal: controller.signal,
+            db: getDb(db),
+            ...(config || options.config ? { config: config || options.config } : {}),
+          }),
+        )
         .catch((err) => {
           logger.error('Queued run crashed unexpectedly', { runId, error: err });
         })
@@ -53,12 +59,12 @@ export function createRunQueue(options = {}) {
     }
   }
 
-  function enqueueRun(runId, { db } = {}) {
+  function enqueueRun(runId, { db, config } = {}) {
     if (!runId) throw new TypeError('runId is required');
     if (active.has(runId) || queue.some((item) => item.runId === runId)) {
       return getQueueStatus();
     }
-    queue.push({ runId, db });
+    queue.push({ runId, db, config });
     pump(db);
     return getQueueStatus();
   }

@@ -221,7 +221,7 @@ export function registerRoutes(app, deps = {}) {
         );
       }
 
-      const queue = enqueue(run.id, { db });
+      const queue = enqueue(run.id, { db, config: cfg });
       return res.status(201).json({ run, queue });
     } catch (err) {
       return next(err);
