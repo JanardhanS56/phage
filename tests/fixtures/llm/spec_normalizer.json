@@ -1,11 +1,9 @@
 {
   "requirements": [
     {
-      "id": "REQ-1",
-      "title": "User login",
-      "description": "Users can sign in with valid credentials and reach the dashboard.",
-      "priority": "high",
-      "rules": ["Email and password are required"]
+      "text": "Users can sign in with valid email and password credentials and reach the dashboard.",
+      "section": "Authentication",
+      "confidence": 0.9
     }
   ]
 }
