@@ -43,4 +43,6 @@ Set `LLM_FAULT_RATE=0.3` (random 429/5xx on provider calls) and run a full test.
 - [x] Credentials absent from events, logs, DB and llm_calls (automated test) (`tests/redact.test.js`, `tests/explorer.test.js`, `tests/ops.test.js`)
 
 ## 5. Deployment/CI
-- CI run link, Docker build time, deploy method on Infriqa, rollback procedure, env var handling.
+- **CI Pipeline (`.github/workflows/ci.yml`):** Runs `npm ci`, `npx playwright install --with-deps chromium`, `npm test` (`LLM_MOCK=1`), `npm audit --audit-level=high` (`0` vulnerabilities verified locally on 2026-12-07), and `docker build -t phage:ci .` on pushes to `main` and pull requests.
+- **Container & Security Config (`Dockerfile`, `docs/DEPLOY.md`):** Based on `mcr.microsoft.com/playwright:v1.65.2-noble`, runs `npm run migrate && npm start`, exposes `GET /healthz` healthcheck, and enforces `ACCESS_PASSCODE`, `APP_SECRET`, `RATE_LIMIT_RUNS_PER_HOUR`, `ALLOW_PRIVATE_TARGETS=0`, and `ARTIFACTS_DIR` volume persistence.
+- **Live Infriqa Deploy Status:** Container verified locally behind `ACCESS_PASSCODE`; live Infriqa Managed hosting deploy (`Ship Console` → `Create app for this repo`), live URL, Docker build timing, and SSE proxy timeout check remain open as **Issue 1** in `docs/HANDOFF.md`.
