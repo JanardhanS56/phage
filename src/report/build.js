@@ -118,6 +118,36 @@ function buildRequirementCoverage(specs = [], tests = [], findings = []) {
   });
 }
 
+function dedupeScreenshots(artifacts = []) {
+  const byPath = new Map();
+  for (const a of artifacts) {
+    if (a.kind !== 'screenshot') continue;
+    const key = String(a.path || a.id || '').replace(/\\/g, '/');
+    byPath.set(key, {
+      id: a.id,
+      path: a.path,
+      bytes: a.bytes,
+      url: `/api/artifacts/${a.id}`,
+    });
+  }
+  return Array.from(byPath.values());
+}
+
+function dedupeReportArtifacts(artifacts = []) {
+  const byKind = new Map();
+  for (const a of artifacts) {
+    if (!['report_json', 'report_md', 'report_html'].includes(a.kind)) continue;
+    byKind.set(a.kind, {
+      id: a.id,
+      kind: a.kind,
+      path: a.path,
+      bytes: a.bytes,
+      url: `/api/artifacts/${a.id}`,
+    });
+  }
+  return Array.from(byKind.values());
+}
+
 /**
  * Assemble and redact the complete report payload for a run.
  */
@@ -162,24 +192,8 @@ export async function assembleReportData(runId, { db = getPool(), vault = null }
   const requirementCoverage = buildRequirementCoverage(specs, tests, findings);
   const cost = computeCostStats(llmCalls);
 
-  const screenshots = artifacts
-    .filter((a) => a.kind === 'screenshot')
-    .map((a) => ({
-      id: a.id,
-      path: a.path,
-      bytes: a.bytes,
-      url: `/api/artifacts/${a.id}`,
-    }));
-
-  const reportArtifacts = artifacts
-    .filter((a) => ['report_json', 'report_md', 'report_html'].includes(a.kind))
-    .map((a) => ({
-      id: a.id,
-      kind: a.kind,
-      path: a.path,
-      bytes: a.bytes,
-      url: `/api/artifacts/${a.id}`,
-    }));
+  const screenshots = dedupeScreenshots(artifacts);
+  const reportArtifacts = dedupeReportArtifacts(artifacts);
 
   const findingsBySeverity = { critical: 0, major: 0, minor: 0, info: 0 };
   const findingsByKind = { app_bug: 0, bad_test: 0, flaky: 0, env_issue: 0, passive: 0 };
