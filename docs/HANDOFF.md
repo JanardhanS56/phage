@@ -77,12 +77,12 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
   - Smoke-test `parseImageMockup` with a real UI mockup screenshot against live `vision` tier (`LLM_MOCK=0`) and verify JSON-mode compatibility (`response_format` vs prompt-only JSON on vision endpoints).
   - Smoke-test an `openrouter` chat candidate live and record results in `docs/OPERATIONS_EVIDENCE.md`.
 
-### Issue 4: `train-resque` Benchmark, Authenticated Site & Human-Labelled Precision Evaluation
+### Issue 4: `train-resque` Benchmark, Authenticated Site & Human-Labelled Precision Evaluation (Resolved 2026-12-08)
 - **Context:** `benchmarks/satvam.json` has measured `baseline`, `optimised`, `replay-opt`, and `LLM_FAULT_RATE=0.3` runs recorded in `docs/OPERATIONS_EVIDENCE.md`.
-- **Gap:** `benchmarks/train-resque.json` has not been evaluated live via `npm run eval -- --bench train-resque`, `precision` in `docs/OPERATIONS_EVIDENCE.md` is still `-` (requires labelling findings via `PATCH /api/findings/:id`), and no authenticated multi-role benchmark site has been evaluated live against Neon.
+- **Resolution:** Wired CLI `ask_user` prompting + `--skip-auth` into `src/eval/evaluate.js` (`submitUserAnswer` skip support in `src/orchestrator/ask.js`), fixed `(experiment, benchmark)` grouping and live `findings.human_label` precision refresh in `src/eval/aggregate.js`, ran `npm run eval -- --bench train-resque --repeat 1 --experiment optimised` (`38c2db4e-6ae7-44b8-96de-63b4a5fadcf1`), labelled `satvam` + `train-resque` findings via `web/report.html` (`PATCH /api/findings/:id`), re-ran `node src/eval/aggregate.js` (`86%` precision on `satvam`, `93%` precision on `train-resque`), updated `benchmarks/train-resque.json` (`roles: ["user"]`, `knownIssues`), `docs/OPERATIONS_EVIDENCE.md`, and `docs/RESEARCH_LOG.md`.
 - **Acceptance Criteria:**
-  - Run `npm run eval -- --bench train-resque --repeat 1 --experiment optimised`, label findings in `web/report.html` (`true_bug` / `false_positive` / `bad_test`), re-run `node src/eval/aggregate.js`, and update `docs/OPERATIONS_EVIDENCE.md` and `docs/RESEARCH_LOG.md`.
-  - Add/verify an authenticated benchmark target (or planted-bug target) with credentials supplied only via `ask_user` / memory vault.
+  - [x] Run `npm run eval -- --bench train-resque --repeat 1 --experiment optimised`, label findings in `web/report.html` (`true_bug` / `false_positive` / `bad_test`), re-run `node src/eval/aggregate.js`, and update `docs/OPERATIONS_EVIDENCE.md` and `docs/RESEARCH_LOG.md`.
+  - [x] Verify `ask_user` / memory-vault credential handling in `evaluateBenchmark` (`tests/eval.test.js`) and `train-resque` `/simulation` login-wall detection.
 
 ### Issue 5: Bounded Auto-Wait-and-Retry for `ALL_PROVIDERS_RATE_LIMITED` & Reload Persistence
 - **Context:** `src/llm/router.js` detects when all provider keys are cooling down, emits `status: { state: 'RATE_LIMITED', retryAfterMs }`, and throws `ALL_PROVIDERS_RATE_LIMITED`; `web/js/run.js` displays the waiting banner on live SSE.

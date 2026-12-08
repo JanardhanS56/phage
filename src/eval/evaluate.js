@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { getConfig } from '../config.js';
 import { getPool } from '../db/pool.js';
@@ -18,6 +19,8 @@ import {
   updateFindingMatch,
   updateRun,
 } from '../db/repo.js';
+import { submitUserAnswer } from '../orchestrator/ask.js';
+import { subscribe } from '../orchestrator/events.js';
 import { executeRun } from '../orchestrator/run.js';
 import { ingestAndSaveSpecs } from '../spec/ingest.js';
 import { renderComparisonMarkdown } from './aggregate.js';
@@ -37,6 +40,7 @@ export function parseEvalArgs(argv = []) {
     noPassive: false,
     replay: false,
     baseline: false,
+    skipAuth: false,
     maxPages: 10,
     maxTests: 15,
     replayOf: null,
@@ -56,6 +60,7 @@ export function parseEvalArgs(argv = []) {
     else if (arg === '--no-passive') opts.noPassive = true;
     else if (arg === '--replay') opts.replay = true;
     else if (arg === '--baseline') opts.baseline = true;
+    else if (arg === '--skip-auth') opts.skipAuth = true;
   }
 
   if (!opts.experiment) {
@@ -101,6 +106,54 @@ function buildRunConfigFromAblations(opts, bench) {
       baseline: Boolean(opts.baseline),
     },
   };
+}
+
+async function promptAskUserCli(evt) {
+  const payload = evt?.payload || {};
+  const fields = Array.isArray(payload.fields) && payload.fields.length ? payload.fields : ['response'];
+  const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    process.stderr.write(`\n[ask_user] ${payload.question || 'Input requested'}\n`);
+    if (payload.kind === 'credentials') {
+      process.stderr.write('(Leave blank and press Enter to skip login and continue unauthenticated)\n');
+    }
+    const answers = {};
+    for (const field of fields) {
+      const val = await rl.question(`${field}: `);
+      answers[field] = val;
+    }
+    if (payload.kind === 'credentials' && Object.values(answers).every((v) => !String(v).trim())) {
+      return { skip: true };
+    }
+    return answers;
+  } finally {
+    rl.close();
+  }
+}
+
+function attachEvalAskHandler(runId, options, db) {
+  let activePrompt = false;
+  return subscribe(runId, (evt) => {
+    if (evt?.type !== 'ask_user' || activePrompt) return;
+    activePrompt = true;
+    setImmediate(async () => {
+      try {
+        let answers;
+        if (typeof options.onAskUser === 'function') {
+          answers = await options.onAskUser(evt, runId);
+        } else if (options.skipAuth || !process.stdin.isTTY) {
+          answers = { skip: true };
+        } else {
+          answers = await promptAskUserCli(evt);
+        }
+        await submitUserAnswer(runId, answers ?? { skip: true }, { db });
+      } catch {
+        await submitUserAnswer(runId, { skip: true }, { db }).catch(() => {});
+      } finally {
+        activePrompt = false;
+      }
+    });
+  });
 }
 
 /**
@@ -154,11 +207,17 @@ export async function evaluateBenchmark(options = {}) {
     }
 
     const runner = options.executeRunFn || executeRun;
-    const execRes = await runner(run.id, {
-      db,
-      config: cfg,
-      llmOptions: options.llmOptions || {},
-    });
+    const unsubscribeAsk = attachEvalAskHandler(run.id, options, db);
+    let execRes;
+    try {
+      execRes = await runner(run.id, {
+        db,
+        config: cfg,
+        llmOptions: options.llmOptions || {},
+      });
+    } finally {
+      unsubscribeAsk();
+    }
 
     if (!replaySourceId) replaySourceId = run.id;
 

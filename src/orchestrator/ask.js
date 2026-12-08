@@ -214,8 +214,15 @@ export async function submitUserAnswer(runId, answers, { db = getPool() } = {}) 
       ? Object.values(answers).map((v) => String(v))
       : [];
 
-  let resolvedPayload = answers;
-  if (kind === 'credentials' && answers && typeof answers === 'object') {
+  const isSkippedCreds =
+    kind === 'credentials' &&
+    answers &&
+    typeof answers === 'object' &&
+    (answers.skip === true ||
+      Object.entries(answers).every(([k, v]) => k === 'skip' || !String(v ?? '').trim()));
+
+  let resolvedPayload = isSkippedCreds ? null : answers;
+  if (kind === 'credentials' && !isSkippedCreds && answers && typeof answers === 'object') {
     const vault = entry?.vault || getRunVault(runId) || registerRunVault(runId);
     vault.set(role, answers);
     const placeholders = {};
@@ -232,7 +239,7 @@ export async function submitUserAnswer(runId, answers, { db = getPool() } = {}) 
 
   const safeSummary =
     kind === 'credentials'
-      ? { kind, role, answered: true, redacted: true }
+      ? { kind, role, answered: !isSkippedCreds, skipped: isSkippedCreds, redacted: true }
       : redact({ kind, answered: true, answers }, secretValues);
 
   await updateRun(runId, { status: nextStatus }, db);
