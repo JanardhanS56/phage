@@ -137,3 +137,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run tests/spec-extra.test.js tests/llm.test.js`
 - New dependencies: None.
 - Known gaps: None for Issue 3.
+
+## Issue 5 – Bounded rate-limit auto-wait and UI reload hydration (2026-12-08)
+- Done: Added `RATE_LIMIT_MAX_WAIT_MS` (`65000` default) in `src/config.js`, `waitOnRateLimitMs` + `AbortSignal`-aware cooldown sleep/retry loop in `src/llm/router.js` (`complete()`), and live wiring in `src/orchestrator/run.js` (`executeRun`). Added `rateLimit` live-overlay detection from `agent_events` in `GET /api/runs/:id` (`src/server/routes.js`) and reload hydration / resume banner clearing in `web/js/run.js`, plus unit, abort, API, and SSE tests in `tests/error-polish.test.js` and `tests/config.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run --testTimeout=30000 tests/error-polish.test.js tests/config.test.js tests/llm.test.js tests/server.test.js tests/orchestrator.test.js`
+- New dependencies: None.
+- Known gaps: Playwright browser UI verification of the hydrated `RATE_LIMITED` banner on `web/run.html` remains part of Issue 7.

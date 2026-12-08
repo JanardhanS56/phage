@@ -67,6 +67,7 @@ const ConfigInputSchema = z.object({
   MAX_PAGES_PER_RUN: intSchema(40, { min: 1 }),
   ACTION_DELAY_MS: intSchema(300, { min: 0 }),
   ASK_USER_TIMEOUT_MS: intSchema(600000, { min: 1000 }),
+  RATE_LIMIT_MAX_WAIT_MS: intSchema(65000, { min: 0, max: 300000 }),
 
   ACCESS_PASSCODE: z.string().optional().default(''),
   RATE_LIMIT_RUNS_PER_HOUR: intSchema(10, { min: 1 }),
@@ -93,6 +94,7 @@ export function safeConfigSummary(cfg) {
     maxPagesPerRun: cfg.maxPagesPerRun,
     actionDelayMs: cfg.actionDelayMs,
     askUserTimeoutMs: cfg.askUserTimeoutMs,
+    rateLimitMaxWaitMs: cfg.rateLimitMaxWaitMs,
     rateLimitRunsPerHour: cfg.rateLimitRunsPerHour,
     allowPrivateTargets: cfg.allowPrivateTargets,
     viewportWidth: cfg.viewportWidth,
@@ -168,6 +170,7 @@ export function loadConfig(env = process.env, { loadDotenv = true } = {}) {
     maxPagesPerRun: parsed.MAX_PAGES_PER_RUN,
     actionDelayMs: parsed.ACTION_DELAY_MS,
     askUserTimeoutMs: parsed.ASK_USER_TIMEOUT_MS,
+    rateLimitMaxWaitMs: parsed.RATE_LIMIT_MAX_WAIT_MS,
     accessPasscode: parsed.ACCESS_PASSCODE,
     rateLimitRunsPerHour: parsed.RATE_LIMIT_RUNS_PER_HOUR,
     allowPrivateTargets: parsed.ALLOW_PRIVATE_TARGETS,

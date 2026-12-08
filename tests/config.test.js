@@ -26,6 +26,7 @@ describe('config', () => {
     expect(cfg.maxPagesPerRun).toBe(40);
     expect(cfg.actionDelayMs).toBe(300);
     expect(cfg.askUserTimeoutMs).toBe(600000);
+    expect(cfg.rateLimitMaxWaitMs).toBe(65000);
     expect(cfg.accessPasscode).toBe('');
     expect(cfg.rateLimitRunsPerHour).toBe(10);
     expect(cfg.allowPrivateTargets).toBe(false);

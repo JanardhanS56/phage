@@ -101,12 +101,7 @@ function validateUuidParam(req, res) {
   return id;
 }
 
-async function restorePendingAskFromDb(run, db) {
-  const live = getPendingAsk(run.id);
-  if (live) return live;
-  if (run.status !== 'waiting_user') return null;
-
-  const events = await listEvents(run.id, { sinceSeq: 0 }, db);
+function findPendingAskInEvents(events) {
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const evt = events[i];
     if (evt.type === 'status' && evt.payload?.state === 'ANSWERED') {
@@ -122,6 +117,40 @@ async function restorePendingAskFromDb(run, db) {
     }
   }
   return null;
+}
+
+function findActiveRateLimitInEvents(run, events) {
+  if (run.status !== 'running' && run.status !== 'waiting_user') return null;
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const evt = events[i];
+    if (evt.type === 'done') return null;
+    if (evt.type === 'llm_call' && evt.payload?.ok) return null;
+    if (evt.type === 'status') {
+      if (evt.payload?.state === 'RATE_LIMITED') {
+        return {
+          active: true,
+          message:
+            evt.payload?.message ||
+            'All LLM providers are rate-limited; waiting for cooldown.',
+          retryAfterMs: evt.payload?.retryAfterMs ?? null,
+          seq: evt.seq ?? null,
+          ts: evt.ts ?? null,
+        };
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+async function restoreRunLiveOverlays(run, db) {
+  const liveAsk = getPendingAsk(run.id);
+  const needsEvents = run.status === 'running' || run.status === 'waiting_user';
+  const events = needsEvents ? await listEvents(run.id, { sinceSeq: 0 }, db) : [];
+  const pendingAsk =
+    liveAsk || (run.status === 'waiting_user' ? findPendingAskInEvents(events) : null);
+  const rateLimit = findActiveRateLimitInEvents(run, events);
+  return { pendingAsk, rateLimit };
 }
 
 /**
@@ -295,14 +324,21 @@ export function registerRoutes(app, deps = {}) {
         return res.status(404).json({ error: 'Run not found' });
       }
 
-      const [specs, artifacts, stats, pendingAsk] = await Promise.all([
+      const [specs, artifacts, stats, overlays] = await Promise.all([
         listSpecs(id, db),
         listArtifacts(id, db),
         getRunStats(id, db),
-        restorePendingAskFromDb(run, db),
+        restoreRunLiveOverlays(run, db),
       ]);
 
-      return res.status(200).json({ run, specs, artifacts, stats, pendingAsk });
+      return res.status(200).json({
+        run,
+        specs,
+        artifacts,
+        stats,
+        pendingAsk: overlays.pendingAsk,
+        rateLimit: overlays.rateLimit,
+      });
     } catch (err) {
       return next(err);
     }

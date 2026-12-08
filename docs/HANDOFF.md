@@ -84,12 +84,12 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
   - [x] Run `npm run eval -- --bench train-resque --repeat 1 --experiment optimised`, label findings in `web/report.html` (`true_bug` / `false_positive` / `bad_test`), re-run `node src/eval/aggregate.js`, and update `docs/OPERATIONS_EVIDENCE.md` and `docs/RESEARCH_LOG.md`.
   - [x] Verify `ask_user` / memory-vault credential handling in `evaluateBenchmark` (`tests/eval.test.js`) and `train-resque` `/simulation` login-wall detection.
 
-### Issue 5: Bounded Auto-Wait-and-Retry for `ALL_PROVIDERS_RATE_LIMITED` & Reload Persistence
+### Issue 5: Bounded Auto-Wait-and-Retry for `ALL_PROVIDERS_RATE_LIMITED` & Reload Persistence (Resolved 2026-12-08)
 - **Context:** `src/llm/router.js` detects when all provider keys are cooling down, emits `status: { state: 'RATE_LIMITED', retryAfterMs }`, and throws `ALL_PROVIDERS_RATE_LIMITED`; `web/js/run.js` displays the waiting banner on live SSE.
-- **Gap:** `complete()` does not yet optionally wait out a short cooldown (up to e.g. `RATE_LIMIT_MAX_WAIT_MS`, respecting `AbortSignal`) and retry automatically before failing the run; additionally, refreshing `web/run.html` mid-cooldown restores `run.status` from `runs` without restoring the `RATE_LIMITED` banner unless inferred from recent `agent_events`.
+- **Resolution:** Added `RATE_LIMIT_MAX_WAIT_MS` (`65000` default in `src/config.js`, wired into `executeRun` in `src/orchestrator/run.js`) and abortable `waitOnRateLimitMs` / `signal` auto-wait-and-retry in `src/llm/router.js` (`complete()`, default `0` for direct/test calls). Added `rateLimit` live-overlay inference from `agent_events` in `GET /api/runs/:id` (`src/server/routes.js`) and reload banner hydration + status clearing in `web/js/run.js`, with unit + API + SSE tests in `tests/error-polish.test.js` and `tests/config.test.js`.
 - **Acceptance Criteria:**
-  - Add opt-in `waitOnRateLimitMs` / `RATE_LIMIT_MAX_WAIT_MS` in `src/llm/router.js` (default `0` in tests, bounded in live runs, abortable via `signal`), plus `web/js/run.js` hydration check on the latest `agent_events` item when loading a running/waiting run.
-  - Add unit + SSE tests in `tests/error-polish.test.js`.
+  - [x] Add opt-in `waitOnRateLimitMs` / `RATE_LIMIT_MAX_WAIT_MS` in `src/llm/router.js` (default `0` in tests, bounded in live runs, abortable via `signal`), plus `web/js/run.js` hydration check on the latest `agent_events` item when loading a running/waiting run.
+  - [x] Add unit + SSE tests in `tests/error-polish.test.js`.
 
 ### Issue 6: Real Postgres Service Container in GitHub Actions CI (`TEST_DATABASE_URL`)
 - **Context:** Offline CI (`DATABASE_URL=' ' LLM_MOCK=1 npm test`) mocks `pg` pools in `tests/db.test.js`, `tests/export.test.js`, and `tests/ops.test.js`.

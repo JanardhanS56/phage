@@ -225,6 +225,8 @@ export async function executeRun(
 
     const effectiveLlmOpts = {
       mock: Boolean(config.llmMock),
+      signal,
+      waitOnRateLimitMs: config.llmMock ? 0 : (config.rateLimitMaxWaitMs ?? 65_000),
       ...(run.config?.forceTier ? { forceTier: run.config.forceTier } : {}),
       ...(run.config?.skipCache ? { skipCache: true } : {}),
       ...(run.config?.useSkills === false ? { noSkills: true } : {}),
