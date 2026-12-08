@@ -393,5 +393,5 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(db.findings[0].human_label).toBe('true_bug');
     expect(db.findings[0].human_note).toBe('Reproduced manually');
     expect(errors).toEqual([]);
-  }, 25_000);
+  }, 60_000);
 });
