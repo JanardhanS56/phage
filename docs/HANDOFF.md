@@ -55,13 +55,13 @@ Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` com
 
 Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<issue-short-name>`) off `main`:
 
-### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification
-- **Context:** `Dockerfile` (`mcr.microsoft.com/playwright:v1.65.2-noble`), `.dockerignore`, `/healthz`, `ACCESS_PASSCODE`, `rateLimitRuns`, and `ssrf.js` are built and CI-tested (`docker build -t phage:ci .`), and locally verified behind `ACCESS_PASSCODE`.
-- **Gap:** Live deployment to Infriqa Managed hosting (`Ship Console` / container host) has not been executed yet (an earlier Infriqa Studio remote coding task failed with `litellm.BadRequestError` on `model=infriqa-strong`).
+### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification (In Progress on `https://phage-dev.infriqa.ai/`)
+- **Context:** `Dockerfile` (`mcr.microsoft.com/playwright:v1.65.2-noble`), `.dockerignore`, `/healthz`, `ACCESS_PASSCODE`, `rateLimitRuns`, and `ssrf.js` are built and CI-tested (`docker build -t phage:ci .`). The app is now deployed on Infriqa Managed hosting at `https://phage-dev.infriqa.ai/` and completed run `775f3317-110e-4931-9708-af7862580407` on `https://satvam.vercel.app`.
+- **Gap:** Infriqa Managed environment/secrets (`NODE_ENV`, `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` vs `DATABASE_URL`, `NVIDIA_API_KEYS`/`OPENROUTER_API_KEYS`/`GROQ_API_KEYS`, `ACCESS_PASSCODE`, `APP_SECRET`, `ALLOW_PRIVATE_TARGETS=0`, `ARTIFACTS_DIR` volume) and production smoke checks (`/healthz`, `401` passcode gate, long-lived SSE) still need full verification and `PG*` fallback support in `src/db/pool.js` (see `docs/DEBUG_OPTIMIZATION.md` Section 1).
 - **Acceptance Criteria:**
-  - Deploy `main` to Infriqa (or fallback container host) with `--ipc=host` / `--shm-size=1gb`, `ACCESS_PASSCODE`, `APP_SECRET`, `DATABASE_URL`, `ALLOW_PRIVATE_TARGETS=0`, and persistent `ARTIFACTS_DIR` volume.
-  - Verify live HTTPS URL: `/healthz` returns `200`, unauthenticated `/api/runs` returns `401`, `/login.html` unlocks, long-lived SSE `/api/runs/:id/events` does not drop prematurely behind the host proxy, and a real Chromium QA run completes cleanly.
-  - Record live URL, Docker build time, and rollback steps in `docs/OPERATIONS_EVIDENCE.md` Section 5 and tick the live-URL item in `docs/CHALLENGE.md`.
+  - Verify Infriqa custom env vars (`NVIDIA_API_KEYS`, `OPENROUTER_API_KEYS`, `GROQ_API_KEYS`, `ACCESS_PASSCODE`, `APP_SECRET`, `ALLOW_PRIVATE_TARGETS=0`, `ARTIFACTS_DIR`) and `PG*` fallback in `src/db/pool.js`.
+  - Verify `https://phage-dev.infriqa.ai/`: `/healthz` returns `200`, unauthenticated `/api/runs` returns `401`, `/login.html` unlocks, long-lived SSE `/api/runs/:id/events` does not drop prematurely behind the host proxy, and a real Chromium QA run completes cleanly.
+  - Record live URL, Docker/Infriqa notes, and rollback steps in `docs/OPERATIONS_EVIDENCE.md` Section 5 and tick the live-URL item in `docs/CHALLENGE.md`.
 
 ### Issue 2: Live Neon Postgres `npm run export:dataset` Verification (Resolved 2026-12-08)
 - **Context:** `src/export/dataset.js` (`exportDataset`) passes all offline unit/integration checks (`tests/export.test.js`) for `consent_training = true` gating, host-level `train`/`val` splits, `DATASET_CARD.md`, and second-pass PII/secret scrubbing.
@@ -112,38 +112,35 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
 
 ---
 
-## 4. Master Kickstart Prompt for the Next Developer
+## 4. Master Kickstart Prompt for Debugging & Optimization Phase
 
-Paste this prompt into a fresh chat in `c:\PROJECTS\Phage`:
+Paste this prompt into a fresh chat in `d:\phage`:
 
 ```text
-You are taking over as lead developer of "Phage" (an AI QA engineer) at tag `phase-14-done`. Phases 0–14 (plus 3.5) are complete, merged to `main`, and pushed to `origin`, with 24 test files (81 tests) passing offline (`$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`), 0 high-severity npm vulnerabilities, and 0 secrets in non-test git history.
+You are taking over as lead developer of "Phage" (an AI QA engineer) entering the Debugging & Optimization phase. Phases 0–14 (plus 3.5) and Issues 2 & 4 are complete on `main`, and the app is live on Infriqa Managed hosting at `https://phage-dev.infriqa.ai/` (first live report `775f3317-110e-4931-9708-af7862580407` on `https://satvam.vercel.app` completed).
 
 1. Focused context load (read these before editing):
    - `AGENTS.md`
-   - `docs/HANDOFF.md` (this file — contains current state and Issues 1–8)
-   - `docs/PROGRESS.md`
-   - `docs/OPERATIONS_EVIDENCE.md`
-   - `docs/CHALLENGE.md` and `docs/DEPLOY.md`
+   - `docs/CODEBASE_MAP.md` (complete module, route, symbol, and pipeline map)
+   - `docs/DEBUG_OPTIMIZATION.md` (Infriqa env setup, observed live report bugs A–D, and optimization targets)
+   - `docs/HANDOFF.md` (remaining open issues: #1, #3, #5–#8)
+   - `docs/PROGRESS.md` and `docs/OPERATIONS_EVIDENCE.md`
    - Never read or print `.env` secrets.
 
-2. Baseline verification:
-   - Run (Windows PowerShell 5.1 uses `;`, not `&&`):
-     `git status; git checkout main; git pull --no-rebase origin main; git log --oneline -10; git tag -l`
-   - Verify offline CI baseline:
-     `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
-     Confirm `24 passed (24)` test files and `81 passed (81)` tests.
+2. Baseline verification (Windows PowerShell 5.1 uses `;`, not `&&`):
+   - `git fetch origin; git status; git checkout -b <fix-or-feat-branch> origin/main` (check `git log --oneline -8 origin/main`)
+   - Offline CI baseline: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
+     Confirm `24 passed (24)` test files and `82 passed (82)` tests.
 
 3. Strict rules:
-   - Follow `AGENTS.md`: never commit `.env`, `data/`, `reports/`, or `node_modules/`; never execute LLM-generated code; route all LLM calls through `src/llm/router.js`; pass all DB/log writes through `redact()`; never change `db/migrations/001_init.sql` (add numbered `002_*.sql` migrations if schema changes are needed), `src/browser/actions.js`, or `web/styles/tokens.css` without asking first.
-   - Work on ONE GitHub issue at a time from `docs/HANDOFF.md` Section 3 on a dedicated branch (`fix/<short-name>` or `feat/<short-name>`) using Conventional Commits micro-commits (`<= ~150` lines), pushing every 1–3 commits, verifying `npm test` + live checks before merging `--no-ff` back to `main`.
+   - Follow `AGENTS.md`: never commit `.env`, `data/`, `reports/`, or `node_modules/`; never execute LLM-generated code; route all LLM calls through `src/llm/router.js`; pass all DB/log writes through `redact()`; never change `db/migrations/001_init.sql` (add numbered `002_*.sql` migrations if needed), `src/browser/actions.js`, or `web/styles/tokens.css` without asking first.
+   - Work on ONE focused bug, optimization, or issue at a time on a dedicated branch (`fix/<short-name>` or `feat/<short-name>`) off `origin/main` using Conventional Commits micro-commits (`<= ~150` lines), pushing every 1–3 commits and opening/updating a PR cleanly.
 
-4. Current priority order:
-   - Issue 1: Deploy `main` to Infriqa Managed hosting and verify `/healthz`, `ACCESS_PASSCODE`, SSE streaming, persistent `ARTIFACTS_DIR`, and a live Chromium run.
-   - Issue 2: Verify `npm run export:dataset -- --out data/export-live` against Neon Postgres from a host/DNS allowing `*.neon.tech`.
-   - Issue 3: Run live `vision_judge` mockup extraction + OpenRouter completion smoke tests.
-   - Issue 4: Run `npm run eval -- --bench train-resque` and labelled finding precision checks.
-   - Issues 5–8: Auto-wait cooldown retry + reload hydration, CI Postgres service (`TEST_DATABASE_URL`), Playwright UI banner E2E + walkthrough video (`docs/VIDEO_SCRIPT.md`), and optional QLoRA validation.
+4. Current debugging & optimization priorities (details in `docs/DEBUG_OPTIMIZATION.md`):
+   - Infriqa production config & `PG*` fallback (`src/db/pool.js` `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD`, `ACCESS_PASSCODE`, `ARTIFACTS_DIR`, SSE + `/healthz` checks on `https://phage-dev.infriqa.ai/`).
+   - Fix Bug A: Eliminate false `bad_test` failures caused by `<title>` assertions checked against body text (`prompts/planner.md`, `skills/assertion-writing.md`, or confirm before changing `src/browser/actions.js`).
+   - Fix Bug B & C: Deduplicate/group repeated passive findings across pages/runs and duplicate failure screenshot entries from triage reruns (`src/triage/triage.js`, `src/executor/run-test.js`, `src/report/build.js`).
+   - Remaining backlog: Issue 3 (live `vision_judge` + OpenRouter), Issue 5 (auto-wait on `ALL_PROVIDERS_RATE_LIMITED` + UI hydration), Issue 6 (CI `postgres:16`), Issue 7 (UI banner E2E + `docs/VIDEO_SCRIPT.md` video), Issue 8 (optional QLoRA).
 
-Wait for me to tell you which Issue number (#1–#8) to start with before making edits.
+Wait for me to tell you which bug, optimization, or issue to start with before making edits.
 ```
