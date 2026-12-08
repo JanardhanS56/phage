@@ -33,32 +33,110 @@ function loadTriagePrompt() {
   return cachedPrompt;
 }
 
+const SEVERITY_RANK = { critical: 0, major: 1, minor: 2, info: 3 };
+const OBSERVED_SUFFIX_RE = /\s*\(Observed\s+(?:\d+×\s+)?(?:across|on)\s+[^)]+\)\.?$/;
+
+function stripQueryForKey(title) {
+  return String(title || '').replace(/(\/[^\s?)]+)\?[^\s)]+/g, '$1');
+}
+
+function formatPageLabel(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    return `${u.pathname || '/'}${u.search || ''}`;
+  } catch {
+    return s;
+  }
+}
+
 function normalizeFindingKey(f) {
   const kind = String(f.kind || '').toLowerCase();
   const detector = String(f.detector || '').toLowerCase();
   const title = String(f.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const pageUrl = String(f.pageUrl ?? f.page_url ?? '').trim();
   const reqId = String(f.requirementId ?? f.requirement_id ?? '').trim();
-  return kind === 'passive'
-    ? `${kind}|${detector}|${title}|${pageUrl}`
-    : `${kind}|${title}|${reqId}|${pageUrl}`;
+  if (kind === 'passive') {
+    const normTitle = stripQueryForKey(title);
+    return `${kind}|${detector}|${normTitle}`;
+  }
+  return `${kind}|${title}|${reqId}|${pageUrl}`;
+}
+
+function buildGroupedExplanation(baseExplanation, pages, occurrences) {
+  const cleanBase = String(baseExplanation || '').replace(OBSERVED_SUFFIX_RE, '').trim();
+  const pageLabels = [...pages].map(formatPageLabel).filter(Boolean);
+  if (pageLabels.length <= 1 && occurrences <= 1) {
+    return baseExplanation ?? null;
+  }
+  let note;
+  if (pageLabels.length > 1) {
+    const preview = pageLabels.slice(0, 5).join(', ');
+    const extra = pageLabels.length > 5 ? `, +${pageLabels.length - 5} more` : '';
+    note = `(Observed ${occurrences}× across ${pageLabels.length} pages: ${preview}${extra})`;
+  } else {
+    const where = pageLabels[0] ? ` on ${pageLabels[0]}` : '';
+    note = `(Observed ${occurrences}×${where})`;
+  }
+  return cleanBase ? `${cleanBase} ${note}` : note;
 }
 
 /**
- * Deduplicate merged findings across passive detectors and triaged test failures.
+ * Deduplicate and group merged findings across passive detectors (site-wide)
+ * and triaged test failures, preserving affected pages and occurrence counts.
  * @param {Array<any>} findings
  */
 export function dedupeFindings(findings = []) {
-  const seen = new Set();
-  const out = [];
+  const groups = new Map();
+  const order = [];
+
   for (const f of findings) {
     if (!f || !f.title) continue;
     const key = normalizeFindingKey(f);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(f);
+    const pageUrl = String(f.pageUrl ?? f.page_url ?? '').trim();
+
+    if (!groups.has(key)) {
+      const entry = {
+        item: { ...f },
+        pages: new Set(pageUrl ? [pageUrl] : []),
+        occurrences: 1,
+      };
+      groups.set(key, entry);
+      order.push(entry);
+      continue;
+    }
+
+    const entry = groups.get(key);
+    const entryPage = String(entry.item.pageUrl ?? entry.item.page_url ?? '').trim();
+    const isSameAlreadyGrouped =
+      OBSERVED_SUFFIX_RE.test(String(f.explanation || '')) &&
+      f.explanation === entry.item.explanation &&
+      pageUrl === entryPage;
+    if (!isSameAlreadyGrouped) {
+      entry.occurrences += 1;
+      if (pageUrl) entry.pages.add(pageUrl);
+    }
+    if ((SEVERITY_RANK[f.severity] ?? 9) < (SEVERITY_RANK[entry.item.severity] ?? 9)) {
+      entry.item.severity = f.severity;
+    }
+    if (!entry.item.humanLabel && f.humanLabel) {
+      entry.item.humanLabel = f.humanLabel;
+      entry.item.humanNote = f.humanNote ?? entry.item.humanNote ?? null;
+      entry.item.labeledAt = f.labeledAt ?? entry.item.labeledAt ?? null;
+    }
   }
-  return out;
+
+  return order.map((entry) => {
+    if (String(entry.item.kind || '').toLowerCase() === 'passive') {
+      entry.item.explanation = buildGroupedExplanation(
+        entry.item.explanation,
+        entry.pages,
+        entry.occurrences,
+      );
+    }
+    return entry.item;
+  });
 }
 
 function normalizeDbFinding(row) {
