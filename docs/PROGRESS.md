@@ -149,3 +149,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run tests/planner.test.js tests/llm.test.js tests/eval.test.js` (`3` files, `17` tests passing); live `LLM_MOCK=0` verification on `https://satvam.vercel.app/` produced `0` `<title>` assertions (`1/1` passed, `0` failed in `4,380 ms`).
 - New dependencies: None.
 - Known gaps: None.
+
+## Bug B – Group and deduplicate repeated passive findings across pages and reruns (2026-12-08)
+- Done: Updated `dedupeFindings` in `src/triage/triage.js` to group identical passive findings site-wide (`kind|detector|normalizedTitle`, normalizing query strings on endpoint/asset paths) and summarize affected page labels + occurrence counts in `explanation` without double-counting already-grouped entries. Updated `crawlSite` (`src/explorer/crawl.js`) to call `attached.reset()` before each page navigation and persist grouped findings once after the crawl loop, and wired `dedupeFindings` into `assembleReportData` (`src/report/build.js`) so legacy DB runs also render deduplicated findings; added regression tests in `tests/triage-report.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run --testTimeout=45000 tests/triage-report.test.js tests/eval.test.js` (`2` files, `6` tests passing); live `crawlSite` verification collapsed `satvam.vercel.app` (`3` pages) to `2` grouped passive findings and `train-resque.vercel.app` (`7` pages) to `12` grouped passive findings (down from `242`).
+- New dependencies: None.
+- Known gaps: None for Bug B (`tests/explorer.test.js:342` hits the pre-existing `20_000` ms Windows Playwright timeout tracked in Bug E).
