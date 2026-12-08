@@ -14,6 +14,7 @@ import {
   dedupeTests,
   ensureUniqueLocalIds,
   reconcileRequirementCoverage,
+  sanitizeTitleTextAssertions,
 } from './postprocess.js';
 import { PlannerRawResponseSchema, validateTestSuite } from './schema.js';
 
@@ -33,7 +34,7 @@ const InferredRequirementsSchema = z.object({
 const INFER_PROMPT = [
   'Infer testable browser QA requirements from this website site map.',
   'Reply with ONE JSON object: {"requirements":[{"text":"...","section":"...","confidence":0.6}]}.',
-  'Only state behaviours directly supported by the observed pages, links, and forms.',
+  'Only state behaviours directly supported by the observed visible headings, navigation links, and forms; never write requirements asserting HTML <title> metadata strings.',
 ].join(' ');
 
 let cachedPrompt = null;
@@ -144,7 +145,7 @@ async function inferRequirementsFromSiteMap({ runId, compactSite, db, persist, e
   if (inferred.length === 0 && compactSite.pages?.length > 0) {
     inferred = finalizeRequirements(
       compactSite.pages.slice(0, 5).map((p) => ({
-        text: `Page "${p.title || p.url}" loads cleanly and supports its primary controls.`,
+        text: `Page at ${p.url} loads cleanly and renders its primary visible controls.`,
         section: 'Exploratory',
         confidence: 0.5,
       })),
@@ -238,7 +239,14 @@ export async function generatePlan(params = {}) {
   });
 
   const validated = validateTestSuite(llmRes.data);
-  const deduped = dedupeTests(validated.tests);
+  const titleSanitized = sanitizeTitleTextAssertions(validated.tests, compactSite);
+  if (titleSanitized.rewrittenCount > 0) {
+    logger.info('Sanitized non-visible <title> text assertions in planner output', {
+      runId,
+      rewrittenCount: titleSanitized.rewrittenCount,
+    });
+  }
+  const deduped = dedupeTests(titleSanitized.tests);
   const capped = capTestsByLimit(deduped.tests, maxTests);
   const finalTests = ensureUniqueLocalIds(capped.tests);
   const dropped = [...validated.dropped, ...deduped.dropped, ...capped.dropped];
