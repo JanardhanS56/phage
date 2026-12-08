@@ -72,6 +72,7 @@ export async function parseImageMockup(input, options = {}) {
     images: [{ base64: buffer.toString('base64'), mimeType }],
     promptVersion: prompt.version,
     schema: VisionSpecSchema,
+    skipCache: options.skipCache,
     db: options.db,
     mock: options.mock,
     mockDir: options.mockDir,

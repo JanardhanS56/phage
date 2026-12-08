@@ -131,3 +131,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run tests/config.test.js tests/db.test.js`; set `PGHOST`/`PGUSER`/`PGDATABASE`/`PGPASSWORD` (or `DATABASE_URL`) and run `npm run migrate && npm start`.
 - New dependencies: None.
 - Known gaps: On `https://phage-dev.infriqa.ai/`, `/api/auth/status` reports `enabled: false` (`ACCESS_PASSCODE` not yet configured in Infriqa Secrets) and `/app/data/artifacts` on disk does not persist across container restarts (`404` on `/api/artifacts/:id` while `/api/runs/:id/report` continues to work from DB). Set `ACCESS_PASSCODE` + `APP_SECRET` in Infriqa before ticking the live-URL checkbox in `docs/CHALLENGE.md`.
+
+## Issue 3 – Live `vision_judge` and OpenRouter verification (2026-12-08)
+- Done: Forwarded `options.skipCache` in `parseImageMockup` (`src/spec/parsers/image.js`) and executed live `LLM_MOCK=0` smoke tests against OpenRouter chat (`nvidia/nemotron-3.5-lightning:free`, `2,782 ms`), NVIDIA `vision_judge` (`nvidia/nemotron-3.5-super-vl-120b-a12b` on `docs/screenshots/new-run.png`, `12` requirements), and uncached OpenRouter `vision_judge` (`nvidia/nemotron-3.5-super-vl:free` on `docs/screenshots/ops.png`, `17,700 ms`, `21` requirements). Confirmed `response_format: { type: 'json_object' }` works cleanly on both vision endpoints; recorded evidence in `docs/OPERATIONS_EVIDENCE.md` and `docs/HANDOFF.md`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run tests/spec-extra.test.js tests/llm.test.js`
+- New dependencies: None.
+- Known gaps: None for Issue 3.
