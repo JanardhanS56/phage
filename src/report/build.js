@@ -16,6 +16,7 @@ import {
 } from '../db/repo.js';
 import { renderHtmlReport } from './templates/html.js';
 import { renderMarkdownReport } from './templates/markdown.js';
+import { dedupeFindings } from '../triage/triage.js';
 
 const SEVERITY_RANK = { critical: 0, major: 1, minor: 2, info: 3 };
 
@@ -137,24 +138,25 @@ export async function assembleReportData(runId, { db = getPool(), vault = null }
   }
 
   const vaultSecrets = vault?.listValues ? vault.listValues() : [];
-  const findings = rawFindings
-    .map((f) => ({
-      id: f.id,
-      kind: f.kind,
-      detector: f.detector || null,
-      severity: f.severity || 'minor',
-      title: f.title,
-      explanation: f.explanation || null,
-      requirementId: f.requirement_id || null,
-      pageUrl: f.page_url || null,
-      confidence: f.confidence ?? null,
-      verdictModel: f.verdict_model || null,
-      testResultId: f.test_result_id || null,
-      humanLabel: f.human_label || null,
-      humanNote: f.human_note || null,
-      labeledAt: f.labeled_at || null,
-    }))
-    .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9));
+  const normalizedRawFindings = rawFindings.map((f) => ({
+    id: f.id,
+    kind: f.kind,
+    detector: f.detector || null,
+    severity: f.severity || 'minor',
+    title: f.title,
+    explanation: f.explanation || null,
+    requirementId: f.requirement_id || null,
+    pageUrl: f.page_url || null,
+    confidence: f.confidence ?? null,
+    verdictModel: f.verdict_model || null,
+    testResultId: f.test_result_id || null,
+    humanLabel: f.human_label || null,
+    humanNote: f.human_note || null,
+    labeledAt: f.labeled_at || null,
+  }));
+  const findings = dedupeFindings(normalizedRawFindings).sort(
+    (a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9),
+  );
 
   const tests = buildTestTable(testCases, results);
   const requirementCoverage = buildRequirementCoverage(specs, tests, findings);

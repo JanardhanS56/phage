@@ -9,6 +9,7 @@ import { insertFinding, upsertSitePage } from '../db/repo.js';
 import { getRunVault, registerRunVault } from '../orchestrator/ask.js';
 import { classifyNavigationError, detectBotBlockSignals } from '../orchestrator/errors.js';
 import { emit } from '../orchestrator/events.js';
+import { dedupeFindings } from '../triage/triage.js';
 import { authenticateRole } from './auth.js';
 import { detectLoginWall } from './login-detect.js';
 
@@ -90,18 +91,6 @@ function summarizeAriaText(snapshot) {
   return lines.join('\n');
 }
 
-function dedupeFindings(items) {
-  const seen = new Set();
-  const out = [];
-  for (const f of items) {
-    const k = `${f.detector}|${f.title}|${f.pageUrl || ''}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(f);
-  }
-  return out;
-}
-
 /**
  * BFS same-origin website crawl respecting MAX_PAGES_PER_RUN and safety guards.
  * Runs passive detectors per page, detects login walls + authenticates via ask_user/vault,
@@ -152,7 +141,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       // ignore detached frame
     }
   });
-  attachDetectors(page, { baseOrigin });
+  const attached = attachDetectors(page, { baseOrigin });
 
   const startNorm = normalizeUrl(startUrl, startUrl, baseOrigin) || startUrl;
   const queue = [{ url: startNorm, depth: 0 }];
@@ -176,6 +165,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       guards.recordPageVisit(targetNorm);
       visited.add(targetNorm);
       lastMainStatus = null;
+      attached.reset();
 
       let response = null;
       try {
@@ -362,12 +352,6 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
             { db },
           );
         }
-
-        if (options.persistFindings !== false) {
-          for (const f of pageFindings) {
-            await insertFinding({ runId, ...f }, db);
-          }
-        }
       }
 
       // Enqueue same-origin links
@@ -417,9 +401,16 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
     }
   }
 
+  const groupedFindings = dedupeFindings(allFindings);
+  if (db && runId && options.persistFindings !== false) {
+    for (const f of groupedFindings) {
+      await insertFinding({ runId, ...f }, db);
+    }
+  }
+
   return {
     pages,
-    findings: dedupeFindings(allFindings),
+    findings: groupedFindings,
     loginWalls,
     authenticatedRoles: [...authenticatedRoles],
     stats: guards.getStats(),
