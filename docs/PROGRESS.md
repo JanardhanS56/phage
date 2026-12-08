@@ -161,3 +161,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run --testTimeout=45000 --maxWorkers=1 tests/triage-report.test.js tests/executor.test.js`
 - New dependencies: None.
 - Known gaps: None for Bug C (`tests/executor.test.js:510` hits the pre-existing `6,000` ms replay polling timeout under Windows Playwright launch tracked in Bug E).
+
+## Bug E – Stabilize Playwright Chromium test timeouts under Windows CPU load (2026-12-08)
+- Done: Added `vitest.config.js` (`testTimeout: 45_000`, `hookTimeout: 30_000`, `maxWorkers: 2`) to prevent simultaneous Chromium launches from saturating Windows CPU. Updated `beforeAll`/`afterAll` and long-running Playwright E2E/executor/explorer/ops/report test timeouts across `tests/browser.test.js`, `tests/e2e-phase2.test.js`, `tests/executor.test.js` (also expanding replay polling cap from 6s to 30s), `tests/explorer.test.js`, `tests/ops.test.js`, and `tests/triage-report.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `87` tests passing in `170.93s` on Windows).
+- New dependencies: None.
+- Known gaps: None.
