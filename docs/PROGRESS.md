@@ -143,3 +143,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run --testTimeout=30000 tests/error-polish.test.js tests/config.test.js tests/llm.test.js tests/server.test.js tests/orchestrator.test.js`
 - New dependencies: None.
 - Known gaps: Playwright browser UI verification of the hydrated `RATE_LIMITED` banner on `web/run.html` remains part of Issue 7.
+
+## Bug A – Prevent false `bad_test` failures on `<title>` assertions (2026-12-08)
+- Done: Updated `prompts/planner.md` (v4), `skills/assertion-writing.md` (v2), and `INFER_PROMPT` in `src/planner/plan.js` so `spec_normalizer` and `planner` assert visible body/ARIA elements or URLs rather than HTML `<title>` metadata. Added deterministic `sanitizeTitleTextAssertions` in `src/planner/postprocess.js` (wired into `generatePlan`) to drop redundant `<title>` assertions or convert sole `<title>` assertions to `assert{kind:"url"}` while preserving visible body text checks; added unit coverage in `tests/planner.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run tests/planner.test.js tests/llm.test.js tests/eval.test.js` (`3` files, `17` tests passing); live `LLM_MOCK=0` verification on `https://satvam.vercel.app/` produced `0` `<title>` assertions (`1/1` passed, `0` failed in `4,380 ms`).
+- New dependencies: None.
+- Known gaps: None.
