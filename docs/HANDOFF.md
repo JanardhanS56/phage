@@ -63,12 +63,12 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
   - Verify live HTTPS URL: `/healthz` returns `200`, unauthenticated `/api/runs` returns `401`, `/login.html` unlocks, long-lived SSE `/api/runs/:id/events` does not drop prematurely behind the host proxy, and a real Chromium QA run completes cleanly.
   - Record live URL, Docker build time, and rollback steps in `docs/OPERATIONS_EVIDENCE.md` Section 5 and tick the live-URL item in `docs/CHALLENGE.md`.
 
-### Issue 2: Live Neon Postgres `npm run export:dataset` Verification (Blocked Locally by DNS `RCODE_REFUSED`)
+### Issue 2: Live Neon Postgres `npm run export:dataset` Verification (Resolved 2026-12-08)
 - **Context:** `src/export/dataset.js` (`exportDataset`) passes all offline unit/integration checks (`tests/export.test.js`) for `consent_training = true` gating, host-level `train`/`val` splits, `DATASET_CARD.md`, and second-pass PII/secret scrubbing.
-- **Gap:** Live `npm run export:dataset -- --out data/export-live` against Neon Postgres failed on the previous dev machine with `getaddrinfo ENOTFOUND ep-lucky-tooth-bivfquy4-pooler.c-5.ap-southeast-1.aws.neon.tech` (`RCODE_REFUSED` from the local/router DNS resolver, while `1.1.1.1` resolves the endpoint).
+- **Resolution:** Verified `npm run migrate` and `npm run export:dataset -- --out data/export-live` directly against Neon Postgres after running consented live run `bac2b65a-1dac-42d5-b582-1e9c26bf1936` (`https://satvam.vercel.app/`, `consent_training = true`). Exported `1` consented run (`28` trajectories, `1` planner, `6` triage, `0` healer) while excluding `14` non-consented runs; verified `0` non-consented run IDs, `0` `example.com` URLs, and `0` secret leaks across all `13` output files, and recorded results in `docs/PROGRESS.md`.
 - **Acceptance Criteria:**
-  - From a host/DNS resolver allowing `*.neon.tech` (e.g. `1.1.1.1` / `8.8.8.8`), run `npm run migrate` and `npm run export:dataset -- --out data/export-live`.
-  - Confirm at least one consented run and one non-consented run exist in Neon, verify non-consented run IDs/URLs and secret values never appear in `data/export-live/*.jsonl` or `DATASET_CARD.md`, and update `docs/PROGRESS.md`.
+  - [x] Run `npm run migrate` and `npm run export:dataset -- --out data/export-live` against Neon Postgres.
+  - [x] Confirm >=1 consented and >=1 non-consented run exist in Neon, verify non-consented run IDs/URLs and secret values never appear in `data/export-live/*.jsonl` or `DATASET_CARD.md`, and update `docs/PROGRESS.md`.
 
 ### Issue 3: Live Multimodal `vision_judge` & OpenRouter End-to-End Verification
 - **Context:** `src/spec/parsers/image.js` routes image mockups through `complete({ role: 'vision_judge', images: [...] })` in `src/llm/router.js` and passes under `LLM_MOCK=1` and a mocked `clientFactory` (`tests/spec-extra.test.js`). `npm run models:check` previously verified NVIDIA, OpenRouter, and Groq model listings.
