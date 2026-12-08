@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aggregateExperimentsFromDb, renderComparisonMarkdown } from '../src/eval/aggregate.js';
 import { evaluateBenchmark, loadBenchmark, parseEvalArgs } from '../src/eval/evaluate.js';
 import { computeRunMetrics, matchFindingsToIssues } from '../src/eval/metrics.js';
+import { askUser, getRunVault, resetAskState } from '../src/orchestrator/ask.js';
 
 function createEvalMockDb() {
   const experiments = [];
@@ -54,8 +55,12 @@ function createEvalMockDb() {
       if (sql.startsWith('UPDATE runs SET')) {
         const id = params[params.length - 1];
         const r = runs.find((x) => x.id === id);
-        if (r && params[0]) {
-          r.summary = typeof params[0] === 'string' ? JSON.parse(params[0]) : params[0];
+        if (r && params[0] !== undefined) {
+          if (sql.includes('summary =')) {
+            r.summary = typeof params[0] === 'string' ? JSON.parse(params[0]) : params[0];
+          } else if (sql.includes('status =')) {
+            r.status = params[0];
+          }
         }
         return { rows: r ? [{ ...r }] : [] };
       }
@@ -84,6 +89,7 @@ function createEvalMockDb() {
       if (sql.includes('FROM runs r') && sql.includes('JOIN experiments e')) {
         return {
           rows: runs.map((r) => ({
+            id: r.id,
             experiment_name: experiments.find((e) => e.id === r.experiment_id)?.name || 'exp',
             config: r.config,
             summary: r.summary,
@@ -108,6 +114,7 @@ function createEvalMockDb() {
 describe('Phase 12 – Evaluation, ablations, and metrics', () => {
   const cleanups = [];
   afterEach(async () => {
+    resetAskState();
     while (cleanups.length) await cleanups.pop()();
   });
 
@@ -221,5 +228,71 @@ describe('Phase 12 – Evaluation, ablations, and metrics', () => {
     const agg = await aggregateExperimentsFromDb({ db });
     expect(agg.entries).toHaveLength(1);
     expect(renderComparisonMarkdown(agg.entries)).toContain('opt-vs-replay');
+
+    // Labelling findings after eval updates precision in aggregateExperimentsFromDb
+    db.findings[0].human_label = 'true_bug';
+    db.findings[1].human_label = 'false_positive';
+    const aggAfterLabel = await aggregateExperimentsFromDb({ db });
+    expect(aggAfterLabel.entries[0].aggregated.findingPrecision).toBe(0.5);
+    expect(aggAfterLabel.entries[0].aggregated.falsePositiveRate).toBe(0.5);
+
+    // Same experiment name on a different benchmark stays a separate row
+    db.runs.push({
+      id: 'c0000000-0000-4000-8000-000000000099',
+      experiment_id: db.experiments[0].id,
+      config: { benchmark: 'train-resque' },
+      summary: { evalMetrics: { ...db.runs[0].summary.evalMetrics } },
+    });
+    const aggMultiBench = await aggregateExperimentsFromDb({ db });
+    expect(aggMultiBench.entries).toHaveLength(2);
+    expect(aggMultiBench.entries.map((e) => e.benchmark)).toEqual(['satvam', 'train-resque']);
+  });
+
+  it('handles ask_user in evaluateBenchmark via skipAuth or onAskUser without storing credentials', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'phage-eval-ask-'));
+    cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+    expect(parseEvalArgs(['--bench', 'train-resque', '--skip-auth']).skipAuth).toBe(true);
+
+    const db = createEvalMockDb();
+    await evaluateBenchmark({
+      bench: 'train-resque',
+      repeat: 1,
+      experiment: 'skip-auth-test',
+      skipAuth: true,
+      db,
+      outputDir: tmpDir,
+      executeRunFn: async (runId) => {
+        const res = await askUser(
+          runId,
+          { kind: 'credentials', role: 'user', question: 'Login?', fields: ['username', 'password'] },
+          { db, timeoutMs: 2000 },
+        );
+        expect(res).toBeNull();
+        expect(getRunVault(runId)).toBeNull();
+        return { status: 'done', summary: { pagesVisited: 1 } };
+      },
+    });
+
+    let vaultPassword = null;
+    await evaluateBenchmark({
+      bench: 'train-resque',
+      repeat: 1,
+      experiment: 'vault-auth-test',
+      db,
+      outputDir: tmpDir,
+      onAskUser: async () => ({ username: 'tester@example.com', password: 'vault-secret-value' }),
+      executeRunFn: async (runId) => {
+        const res = await askUser(
+          runId,
+          { kind: 'credentials', role: 'user', question: 'Login?', fields: ['username', 'password'] },
+          { db, timeoutMs: 2000 },
+        );
+        expect(res.placeholders.password).toBe('{{cred.user.password}}');
+        vaultPassword = getRunVault(runId)?.get('user', 'password');
+        return { status: 'done', summary: { pagesVisited: 1 } };
+      },
+    });
+    expect(vaultPassword).toBe('vault-secret-value');
   });
 });

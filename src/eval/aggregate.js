@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { getPool } from '../db/pool.js';
+import { listFindings } from '../db/repo.js';
 import { aggregateRunMetrics } from './metrics.js';
 
 function fmtPct(v) {
@@ -34,13 +35,30 @@ export function renderComparisonMarkdown(entries = []) {
   return lines.join('\n');
 }
 
+async function refreshPrecisionFromFindings(runId, evalMetrics, db) {
+  if (!runId) return evalMetrics;
+  const findings = await listFindings(runId, db).catch(() => null);
+  if (!Array.isArray(findings) || findings.length === 0) return evalMetrics;
+
+  const labelled = findings.filter((f) => f.human_label || f.humanLabel);
+  if (labelled.length === 0) return evalMetrics;
+
+  const trueBugs = labelled.filter((f) => (f.human_label || f.humanLabel) === 'true_bug').length;
+  const falsePositives = labelled.filter((f) => (f.human_label || f.humanLabel) === 'false_positive').length;
+  return {
+    ...evalMetrics,
+    findingPrecision: Number((trueBugs / labelled.length).toFixed(4)),
+    falsePositiveRate: Number((falsePositives / labelled.length).toFixed(4)),
+  };
+}
+
 /**
- * Query evaluated runs grouped by experiment from Postgres and produce a
- * Markdown comparison table.
+ * Query evaluated runs grouped by experiment and benchmark from Postgres and produce a
+ * Markdown comparison table, recomputing precision from current finding labels.
  */
 export async function aggregateExperimentsFromDb({ db = getPool(), experimentNames = null } = {}) {
   const res = await db.query(
-    `SELECT e.name AS experiment_name, r.config, r.summary, r.created_at
+    `SELECT r.id, e.name AS experiment_name, r.config, r.summary, r.created_at
      FROM runs r
      JOIN experiments e ON e.id = r.experiment_id
      WHERE r.summary IS NOT NULL AND r.summary ? 'evalMetrics'
@@ -50,14 +68,17 @@ export async function aggregateExperimentsFromDb({ db = getPool(), experimentNam
   const byExp = new Map();
   for (const row of res.rows || []) {
     if (experimentNames && !experimentNames.includes(row.experiment_name)) continue;
-    if (!byExp.has(row.experiment_name)) {
-      byExp.set(row.experiment_name, {
+    const benchmark = row.config?.benchmark || '-';
+    const key = `${row.experiment_name}::${benchmark}`;
+    if (!byExp.has(key)) {
+      byExp.set(key, {
         experiment: row.experiment_name,
-        benchmark: row.config?.benchmark || '-',
+        benchmark,
         metrics: [],
       });
     }
-    byExp.get(row.experiment_name).metrics.push(row.summary.evalMetrics);
+    const refreshed = await refreshPrecisionFromFindings(row.id, row.summary.evalMetrics, db);
+    byExp.get(key).metrics.push(refreshed);
   }
 
   const entries = Array.from(byExp.values()).map((g) => ({
