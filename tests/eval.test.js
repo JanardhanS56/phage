@@ -84,6 +84,7 @@ function createEvalMockDb() {
       if (sql.includes('FROM runs r') && sql.includes('JOIN experiments e')) {
         return {
           rows: runs.map((r) => ({
+            id: r.id,
             experiment_name: experiments.find((e) => e.id === r.experiment_id)?.name || 'exp',
             config: r.config,
             summary: r.summary,
@@ -221,5 +222,23 @@ describe('Phase 12 – Evaluation, ablations, and metrics', () => {
     const agg = await aggregateExperimentsFromDb({ db });
     expect(agg.entries).toHaveLength(1);
     expect(renderComparisonMarkdown(agg.entries)).toContain('opt-vs-replay');
+
+    // Labelling findings after eval updates precision in aggregateExperimentsFromDb
+    db.findings[0].human_label = 'true_bug';
+    db.findings[1].human_label = 'false_positive';
+    const aggAfterLabel = await aggregateExperimentsFromDb({ db });
+    expect(aggAfterLabel.entries[0].aggregated.findingPrecision).toBe(0.5);
+    expect(aggAfterLabel.entries[0].aggregated.falsePositiveRate).toBe(0.5);
+
+    // Same experiment name on a different benchmark stays a separate row
+    db.runs.push({
+      id: 'c0000000-0000-4000-8000-000000000099',
+      experiment_id: db.experiments[0].id,
+      config: { benchmark: 'train-resque' },
+      summary: { evalMetrics: { ...db.runs[0].summary.evalMetrics } },
+    });
+    const aggMultiBench = await aggregateExperimentsFromDb({ db });
+    expect(aggMultiBench.entries).toHaveLength(2);
+    expect(aggMultiBench.entries.map((e) => e.benchmark)).toEqual(['satvam', 'train-resque']);
   });
 });
