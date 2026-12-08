@@ -48,4 +48,15 @@ Set `LLM_FAULT_RATE=0.3` (random 429/5xx on provider calls) and run a full test.
 ## 5. Deployment/CI
 - **CI Pipeline (`.github/workflows/ci.yml`):** Runs `npm ci`, `npx playwright install --with-deps chromium`, `npm test` (`LLM_MOCK=1`), `npm audit --audit-level=high` (`0` vulnerabilities verified locally on 2026-12-07), and `docker build -t phage:ci .` on pushes to `main` and pull requests.
 - **Container & Security Config (`Dockerfile`, `docs/DEPLOY.md`):** Based on `mcr.microsoft.com/playwright:v1.65.2-noble`, runs `npm run migrate && npm start`, exposes `GET /healthz` healthcheck, and enforces `ACCESS_PASSCODE`, `APP_SECRET`, `RATE_LIMIT_RUNS_PER_HOUR`, `ALLOW_PRIVATE_TARGETS=0`, and `ARTIFACTS_DIR` volume persistence.
-- **Live Infriqa Deploy Status:** Container verified locally behind `ACCESS_PASSCODE`; live Infriqa Managed hosting deploy (`Ship Console` → `Create app for this repo`), live URL, Docker build timing, and SSE proxy timeout check remain open as **Issue 1** in `docs/HANDOFF.md`.
+- **Live Infriqa Deploy Status:** Deployed live at `https://phage-dev.infriqa.ai/` (connected to Neon Postgres; run `775f3317-110e-4931-9708-af7862580407` on `https://satvam.vercel.app` completed `done`, `3` pages, `4` tests, `8` findings).
+- **Verified Live Smoke Checks (`2026-12-08` on `https://phage-dev.infriqa.ai/`):**
+  - `GET /healthz` → `200 OK` (`{"ok":true,"service":"phage"}`).
+  - `GET /api/system/status` → `200 OK` (`hasKeys: true`, `llmMock: false`, `configuredProviders: ["nvidia","openrouter","groq"]`).
+  - `GET /metrics` & `GET /api/ops/summary` → `200 OK`.
+  - `GET /api/runs/775f3317-110e-4931-9708-af7862580407/events` (SSE) → `200 OK` (`text/event-stream`), replayed `51` events and stayed open `65s` across `4` `15s` heartbeats without proxy drop.
+  - `GET /api/runs/775f3317-110e-4931-9708-af7862580407/report?format=json` → `200 OK` (dynamically assembled from Postgres).
+  - **PG* Fallback (`src/config.js`, `src/db/pool.js`):** Added `buildDatabaseUrlFromPgEnv` so `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD`/`PGSSLMODE` assemble a connection URL automatically when `DATABASE_URL` is unset.
+  - **Open Production Config Actions on Infriqa Secrets Panel:**
+    - `/api/auth/status` returned `{"enabled":false,"authenticated":true}` and `GET /api/runs` returned `200` (not `401`) — set `ACCESS_PASSCODE` and `APP_SECRET` in Infriqa Secrets and re-verify `401` / `/login.html` redirect before final Unstop submission.
+    - `GET /api/artifacts/31b780b7-d19b-4a5f-b3e4-bb7fb7927382` returned `404 Artifact file missing on disk` after container restart — attach a persistent volume to `ARTIFACTS_DIR=/app/data/artifacts` if Infriqa supports volumes (report JSON/MD/HTML downloads remain unaffected via `/api/runs/:id/report`).
+  - **Rollback Steps:** In Infriqa Ship Console, redeploy the previous known-good commit/tag (e.g. `phase-14-done` or `0fc30ad`) or revert the branch merge on `main` (`git revert -m 1 <merge-sha>`) and trigger redeploy; DB migrations are forward-only and additive (`001_init.sql` unchanged).
