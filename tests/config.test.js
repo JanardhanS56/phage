@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig, parseKeyList, safeConfigSummary } from '../src/config.js';
+import {
+  buildDatabaseUrlFromPgEnv,
+  loadConfig,
+  parseKeyList,
+  safeConfigSummary,
+} from '../src/config.js';
 import { createLogger, defaultRedact } from '../src/logger.js';
 
 describe('config', () => {
@@ -82,6 +87,34 @@ describe('config', () => {
     expect(parseKeyList(undefined)).toEqual([]);
     expect(parseKeyList(' , a , b , ')).toEqual(['a', 'b']);
     expect(parseKeyList([' x ', '', 'y'])).toEqual(['x', 'y']);
+  });
+
+  it('assembles databaseUrl from PG* env vars when DATABASE_URL is blank without leaking it', () => {
+    const url = buildDatabaseUrlFromPgEnv({
+      PGHOST: 'pg.infriqa.internal',
+      PGPORT: '5433',
+      PGDATABASE: 'phage_db',
+      PGUSER: 'phage_user',
+      PGPASSWORD: 'p@ss/word#1',
+      PGSSLMODE: 'require',
+    });
+    expect(url).toBe(
+      'postgresql://phage_user:p%40ss%2Fword%231@pg.infriqa.internal:5433/phage_db?sslmode=require',
+    );
+
+    const cfg = loadConfig(
+      {
+        DATABASE_URL: '   ',
+        PGHOST: 'pg.infriqa.internal',
+        PGDATABASE: 'phage_db',
+        PGUSER: 'phage_user',
+        PGPASSWORD: 'secret',
+      },
+      { loadDotenv: false },
+    );
+    expect(cfg.databaseUrl).toBe('postgresql://phage_user:secret@pg.infriqa.internal:5432/phage_db');
+    expect(safeConfigSummary(cfg).hasDatabaseUrl).toBe(true);
+    expect(JSON.stringify(cfg)).not.toContain('postgres://');
   });
 });
 

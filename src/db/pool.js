@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { getConfig } from '../config.js';
+import { buildDatabaseUrlFromPgEnv, getConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { redact } from './redact.js';
 
@@ -10,19 +10,24 @@ let activePool = null;
 /**
  * Resolve the Postgres connection string or throw a clear actionable error.
  * @param {string} [explicitUrl]
+ * @param {{ databaseUrl?: string }} [cfg]
+ * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
-export function getDatabaseUrl(explicitUrl, cfg) {
+export function getDatabaseUrl(explicitUrl, cfg, env = process.env) {
   if (explicitUrl && String(explicitUrl).trim()) {
     return String(explicitUrl).trim();
   }
   const resolvedCfg = cfg || getConfig();
   const url = String(
-    process.env.TEST_DATABASE_URL || resolvedCfg.databaseUrl || '',
+    env?.TEST_DATABASE_URL ||
+      resolvedCfg.databaseUrl ||
+      buildDatabaseUrlFromPgEnv(env) ||
+      '',
   ).trim();
   if (!url) {
     throw new Error(
-      'DATABASE_URL is missing. Set DATABASE_URL in .env or environment variables before connecting to Postgres.',
+      'DATABASE_URL is missing. Set DATABASE_URL (or PGHOST/PGUSER/PGDATABASE) in .env or environment variables before connecting to Postgres.',
     );
   }
   return url;

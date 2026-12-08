@@ -110,6 +110,35 @@ export function safeConfigSummary(cfg) {
 }
 
 /**
+ * Assemble a Postgres connection URL from standard PG* environment variables
+ * when DATABASE_URL is unset (e.g. Infriqa Managed Postgres secrets).
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
+export function buildDatabaseUrlFromPgEnv(env = process.env) {
+  const host = String(env?.PGHOST || '').trim();
+  const user = String(env?.PGUSER || '').trim();
+  const database = String(env?.PGDATABASE || '').trim();
+  if (!host || !user || !database) return '';
+
+  const rawPort = String(env?.PGPORT || '').trim();
+  const port = rawPort || '5432';
+  if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+    throw new Error(`Invalid PGPORT value: ${rawPort}`);
+  }
+
+  const password = env?.PGPASSWORD !== undefined ? String(env.PGPASSWORD) : '';
+  const sslMode = String(env?.PGSSLMODE || '').trim();
+  const formattedHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  const auth = password
+    ? `${encodeURIComponent(user)}:${encodeURIComponent(password)}`
+    : encodeURIComponent(user);
+  const query = sslMode ? `?sslmode=${encodeURIComponent(sslMode)}` : '';
+
+  return `postgresql://${auth}@${formattedHost}:${port}/${encodeURIComponent(database)}${query}`;
+}
+
+/**
  * Load and validate configuration from environment variables (and optionally .env).
  * @param {Record<string, string | undefined>} [env]
  * @param {{ loadDotenv?: boolean }} [options]
@@ -120,6 +149,8 @@ export function loadConfig(env = process.env, { loadDotenv = true } = {}) {
   }
 
   const parsed = ConfigInputSchema.parse(env);
+  const explicitDatabaseUrl = parsed.DATABASE_URL.trim();
+  const databaseUrl = explicitDatabaseUrl || buildDatabaseUrlFromPgEnv(env);
 
   const config = {
     port: parsed.PORT,
@@ -130,7 +161,7 @@ export function loadConfig(env = process.env, { loadDotenv = true } = {}) {
     llmMock: parsed.LLM_MOCK,
     runLlmCallBudget: parsed.RUN_LLM_CALL_BUDGET,
     runTokenBudget: parsed.RUN_TOKEN_BUDGET,
-    databaseUrl: parsed.DATABASE_URL.trim(),
+    databaseUrl,
     appSecret: parsed.APP_SECRET,
     artifactsDir: parsed.ARTIFACTS_DIR,
     maxConcurrentRuns: parsed.MAX_CONCURRENT_RUNS,

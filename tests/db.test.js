@@ -59,6 +59,8 @@ function createMockDb(handlers = {}) {
 describe('db/pool', () => {
   const originalTestDb = process.env.TEST_DATABASE_URL;
   const originalDb = process.env.DATABASE_URL;
+  const pgKeys = ['PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD', 'PGSSLMODE'];
+  const originalPg = Object.fromEntries(pgKeys.map((k) => [k, process.env[k]]));
 
   afterEach(() => {
     resetConfig();
@@ -66,14 +68,44 @@ describe('db/pool', () => {
     else process.env.TEST_DATABASE_URL = originalTestDb;
     if (originalDb === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalDb;
+    for (const k of pgKeys) {
+      if (originalPg[k] === undefined) delete process.env[k];
+      else process.env[k] = originalPg[k];
+    }
   });
 
   it('throws a clear error when DATABASE_URL is missing', () => {
     delete process.env.TEST_DATABASE_URL;
     delete process.env.DATABASE_URL;
+    for (const k of pgKeys) delete process.env[k];
     expect(() => getDatabaseUrl(undefined, { databaseUrl: '' })).toThrow(
       /DATABASE_URL is missing/,
     );
+  });
+
+  it('falls back to PG* environment variables when DATABASE_URL is empty', () => {
+    delete process.env.TEST_DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    const url = getDatabaseUrl(
+      undefined,
+      { databaseUrl: '' },
+      {
+        PGHOST: 'db.infriqa.local',
+        PGPORT: '5432',
+        PGDATABASE: 'phage',
+        PGUSER: 'admin',
+        PGPASSWORD: 'pw+1',
+      },
+    );
+    expect(url).toBe('postgresql://admin:pw%2B1@db.infriqa.local:5432/phage');
+    expect(buildPoolConfig(url).ssl).toEqual({ rejectUnauthorized: false });
+
+    const explicit = getDatabaseUrl(
+      undefined,
+      { databaseUrl: 'postgresql://u:p@localhost:5432/explicit' },
+      { PGHOST: 'db.infriqa.local', PGDATABASE: 'phage', PGUSER: 'admin' },
+    );
+    expect(explicit).toBe('postgresql://u:p@localhost:5432/explicit');
   });
 
   it('enables SSL for Neon URLs and disables SSL for localhost', () => {
