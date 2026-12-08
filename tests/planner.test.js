@@ -5,6 +5,7 @@ import { createKeyPool } from '../src/llm/keypool.js';
 import { resetCircuitBreakers } from '../src/llm/router.js';
 import { resetEventState } from '../src/orchestrator/events.js';
 import { generatePlan } from '../src/planner/plan.js';
+import { sanitizeTitleTextAssertions } from '../src/planner/postprocess.js';
 import { validateTestCase, validateTestSuite } from '../src/planner/schema.js';
 
 function createPlannerMockDb() {
@@ -335,5 +336,116 @@ describe('Phase 8 – Planner generation, post-validation, and exploratory mode'
     expect(db.specs[0].format).toBe('none');
     expect(db.events.some((e) => e.type === 'status' && e.payload.state === 'REQUIREMENTS_INFERRED')).toBe(true);
     expect(res.tests.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('sanitizes non-visible <title> text assertions while preserving visible body text assertions (Bug A)', async () => {
+    const satvamSiteMap = {
+      pageCount: 2,
+      pages: [
+        {
+          url: 'https://satvam.vercel.app/',
+          title: "Satvam — From India's Roots to Your Roots",
+          ariaSnapshot: '- heading "SATVAM" [level=1]\n- link "Shop"',
+        },
+        {
+          url: 'https://satvam.vercel.app/shop',
+          title: "Satvam — From India's Roots to Your Roots",
+          ariaSnapshot: '- heading "Shop Products" [level=1]',
+        },
+      ],
+      forms: [],
+      authWalls: [],
+    };
+
+    const sanitized = sanitizeTitleTextAssertions(
+      [
+        {
+          id: 'T1',
+          requirementId: 'R1',
+          title: 'Home loads',
+          category: 'functional',
+          priority: 'high',
+          steps: [
+            { action: 'navigate', url: 'https://satvam.vercel.app/', intent: 'Open home' },
+            { action: 'assert', kind: 'text', expected: "Satvam — From India's Roots to Your Roots", match: 'contains', intent: 'Check title' },
+          ],
+        },
+        {
+          id: 'T2',
+          requirementId: 'R2',
+          title: 'Shop loads with heading',
+          category: 'navigation',
+          priority: 'medium',
+          steps: [
+            { action: 'navigate', url: 'https://satvam.vercel.app/shop', intent: 'Open shop' },
+            { action: 'assert', kind: 'text', expected: "Satvam — From India's Roots to Your Roots", match: 'contains', intent: 'Check title' },
+            { action: 'assert', kind: 'visible', target: { by: 'role', value: 'heading', name: 'Shop Products' }, intent: 'Check heading' },
+          ],
+        },
+        {
+          id: 'T3',
+          requirementId: 'R3',
+          title: 'Home shows SATVAM heading text',
+          category: 'functional',
+          priority: 'medium',
+          steps: [
+            { action: 'navigate', url: 'https://satvam.vercel.app/', intent: 'Open home' },
+            { action: 'assert', kind: 'text', expected: 'SATVAM', match: 'contains', intent: 'Check visible brand' },
+          ],
+        },
+      ],
+      satvamSiteMap,
+    );
+
+    expect(sanitized.rewrittenCount).toBe(2);
+    expect(sanitized.tests[0].steps[1]).toMatchObject({ action: 'assert', kind: 'url', expected: 'satvam.vercel.app' });
+    expect(sanitized.tests[1].steps).toHaveLength(2);
+    expect(sanitized.tests[1].steps[1]).toMatchObject({ action: 'assert', kind: 'visible' });
+    expect(sanitized.tests[2].steps[1]).toMatchObject({ action: 'assert', kind: 'text', expected: 'SATVAM' });
+
+    const db = createPlannerMockDb();
+    const keyPool = createKeyPool({ keysByProvider: { groq: ['gsk_test_bug_a'] }, rpmByProvider: { groq: 50 } });
+    const clientFactory = () => ({
+      chat: {
+        completions: {
+          create: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    tests: [
+                      {
+                        id: 'T1',
+                        requirementId: 'R1',
+                        title: 'Verify Satvam page loads',
+                        category: 'functional',
+                        priority: 'high',
+                        steps: [
+                          { action: 'navigate', url: 'https://satvam.vercel.app/shop', intent: 'Open shop' },
+                          { action: 'assert', kind: 'text', expected: "Satvam — From India's Roots to Your Roots", match: 'contains', intent: 'Check title' },
+                        ],
+                      },
+                    ],
+                    skipped: [],
+                  }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 80, completion_tokens: 60 },
+          }),
+        },
+      },
+    });
+
+    const plan = await generatePlan({
+      runId: '88888888-8888-4888-8888-000000000004',
+      requirements: [{ id: 'R1', text: 'Shop page loads', source: 'spec', confidence: 0.9 }],
+      siteMap: satvamSiteMap,
+      db,
+      llmOptions: { mock: false, keyPool, clientFactory, skipCache: true },
+    });
+
+    expect(plan.promptVersion).toBe('4');
+    expect(plan.tests[0].steps[1]).toMatchObject({ action: 'assert', kind: 'url', expected: '/shop' });
   });
 });

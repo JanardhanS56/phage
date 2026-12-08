@@ -29,6 +29,133 @@ function titleKey(tc) {
   return `${tc.category}::${String(tc.title || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
 }
 
+function normalizeMatchText(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function buildUrlExpectedForPage(pageUrl) {
+  try {
+    const parsed = new URL(String(pageUrl || ''));
+    return parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : parsed.hostname;
+  } catch {
+    return String(pageUrl || '').trim() || '/';
+  }
+}
+
+function resolveTargetPagesForStep(steps, stepIdx, pages) {
+  const navStep = [...steps.slice(0, stepIdx)].reverse().find((s) => s.action === 'navigate' && s.url);
+  if (!navStep?.url) return pages;
+
+  const navRaw = String(navStep.url).trim();
+  const matched = pages.filter((p) => {
+    const pageUrl = String(p?.url || '').trim();
+    if (!pageUrl) return false;
+    if (pageUrl === navRaw) return true;
+    try {
+      const pu = new URL(pageUrl);
+      if (navRaw.startsWith('/')) return pu.pathname === navRaw;
+      const nu = new URL(navRaw);
+      return pu.origin === nu.origin && pu.pathname === nu.pathname;
+    } catch {
+      return false;
+    }
+  });
+  return matched.length > 0 ? matched : pages;
+}
+
+function isNonVisiblePageTitleAssertion(step, candidatePages = []) {
+  if (!step || step.action !== 'assert' || step.kind !== 'text' || step.target) {
+    return null;
+  }
+  const expectedNorm = normalizeMatchText(step.expected ?? step.value);
+  if (!expectedNorm) return null;
+
+  for (const page of candidatePages) {
+    const titleNorm = normalizeMatchText(page?.title);
+    if (!titleNorm) continue;
+    const matchesTitle =
+      expectedNorm === titleNorm ||
+      (expectedNorm.length >= 12 && titleNorm.includes(expectedNorm)) ||
+      (titleNorm.length >= 12 && expectedNorm.includes(titleNorm));
+    if (!matchesTitle) continue;
+
+    const visibleSources = [
+      page?.ariaSnapshot || '',
+      ...(Array.isArray(page?.controls)
+        ? page.controls.map((c) => `${c?.name || ''} ${c?.text || ''} ${c?.label || ''}`)
+        : []),
+    ];
+    const visibleNorm = normalizeMatchText(visibleSources.join(' '));
+    // Only rewrite/drop if the target page's visible ARIA/controls text does not contain the expected string.
+    if (!visibleNorm.includes(expectedNorm)) {
+      return page;
+    }
+  }
+  return null;
+}
+
+/**
+ * Prevent false `bad_test` failures when a planner emits `assert{kind:"text"}`
+ * targeting an HTML `<title>` string that is absent from visible body text.
+ * Drops redundant title assertions or converts sole title assertions to `assert{kind:"url"}`.
+ * @param {Array<any>} tests
+ * @param {{ pages?: Array<any> }} [siteMap]
+ */
+export function sanitizeTitleTextAssertions(tests = [], siteMap = {}) {
+  const pages = Array.isArray(siteMap?.pages) ? siteMap.pages : [];
+  if (pages.length === 0) {
+    return { tests: [...tests], rewrittenCount: 0 };
+  }
+
+  let rewrittenCount = 0;
+  const sanitized = tests.map((tc) => {
+    const steps = Array.isArray(tc?.steps) ? tc.steps : [];
+    const badIndexes = new Set();
+    const matchedPages = new Map();
+
+    steps.forEach((step, idx) => {
+      const candidatePages = resolveTargetPagesForStep(steps, idx, pages);
+      const matchedPage = isNonVisiblePageTitleAssertion(step, candidatePages);
+      if (matchedPage) {
+        badIndexes.add(idx);
+        matchedPages.set(idx, matchedPage);
+      }
+    });
+
+    if (badIndexes.size === 0) return tc;
+
+    const remainingAsserts = steps.filter((s, idx) => s.action === 'assert' && !badIndexes.has(idx));
+    const nextSteps = [];
+    for (let i = 0; i < steps.length; i += 1) {
+      if (!badIndexes.has(i)) {
+        nextSteps.push(steps[i]);
+        continue;
+      }
+      rewrittenCount += 1;
+      // Keep at least one assertion in the test by converting the first bad title assertion to a URL check.
+      if (remainingAsserts.length === 0 && !nextSteps.some((s) => s.action === 'assert')) {
+        const navStep = [...steps.slice(0, i)].reverse().find((s) => s.action === 'navigate' && s.url);
+        const page = matchedPages.get(i);
+        const expectedUrl = buildUrlExpectedForPage(navStep?.url || page?.url);
+        nextSteps.push({
+          action: 'assert',
+          kind: 'url',
+          expected: expectedUrl,
+          match: 'contains',
+          intent: steps[i].intent || `Verify page URL contains ${expectedUrl}`,
+        });
+      }
+    }
+
+    return { ...tc, steps: nextSteps };
+  });
+
+  return { tests: sanitized, rewrittenCount };
+}
+
 /**
  * Remove duplicate tests that share identical step sequences or category+title.
  * @param {Array<any>} tests
