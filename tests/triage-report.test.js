@@ -8,10 +8,10 @@ import { resetBudget } from '../src/llm/budget.js';
 import { resetMemoryCache } from '../src/llm/cache.js';
 import { resetCircuitBreakers } from '../src/llm/router.js';
 import { resetEventState } from '../src/orchestrator/events.js';
-import { buildReports } from '../src/report/build.js';
+import { assembleReportData, buildReports } from '../src/report/build.js';
 import { resetRateLimiters } from '../src/security/ratelimit.js';
 import { createApp } from '../src/server/index.js';
-import { triageFailures } from '../src/triage/triage.js';
+import { dedupeFindings, triageFailures } from '../src/triage/triage.js';
 
 function createReportMockDb(runId) {
   const run = {
@@ -193,6 +193,99 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(db.llmCalls[0].role).toBe('triage');
     expect(db.llmCalls[0].skills.map((s) => s.name)).toContain('triage-guide');
     expect(db.events.filter((e) => e.type === 'finding')).toHaveLength(3);
+  });
+
+  it('groups repeated site-wide passive findings across pages and report assembly without merging distinct rules (Bug B)', async () => {
+    const grouped = dedupeFindings([
+      {
+        kind: 'passive',
+        detector: 'secret_leak',
+        severity: 'critical',
+        title: 'Exposed Groq API key (gsk_***6r) in /assets/index-PgfzHZw2.js',
+        explanation: 'Detected Groq API key matching gsk_***6r inside /assets/index-PgfzHZw2.js.',
+        pageUrl: 'https://satvam.vercel.app/',
+      },
+      {
+        kind: 'passive',
+        detector: 'secret_leak',
+        severity: 'critical',
+        title: 'Exposed Groq API key (gsk_***6r) in /assets/index-PgfzHZw2.js',
+        explanation: 'Detected Groq API key matching gsk_***6r inside /assets/index-PgfzHZw2.js.',
+        pageUrl: 'https://satvam.vercel.app/shop',
+      },
+      {
+        kind: 'passive',
+        detector: 'secret_leak',
+        severity: 'critical',
+        title: 'Exposed Groq API key (gsk_***6r) in /assets/index-PgfzHZw2.js',
+        explanation: 'Detected Groq API key matching gsk_***6r inside /assets/index-PgfzHZw2.js.',
+        pageUrl: 'https://satvam.vercel.app/products',
+      },
+      {
+        kind: 'passive',
+        detector: 'axe',
+        severity: 'major',
+        title: 'Accessibility (serious): Elements must meet minimum color contrast ratio thresholds',
+        explanation: 'Contrast rule (12 node(s), rule: color-contrast).',
+        pageUrl: 'https://satvam.vercel.app/',
+      },
+      {
+        kind: 'passive',
+        detector: 'axe',
+        severity: 'major',
+        title: 'Accessibility (serious): Elements must meet minimum color contrast ratio thresholds',
+        explanation: 'Contrast rule (12 node(s), rule: color-contrast).',
+        pageUrl: 'https://satvam.vercel.app/shop',
+      },
+      {
+        kind: 'passive',
+        detector: 'axe',
+        severity: 'major',
+        title: 'Accessibility (serious): Buttons must have discernible text',
+        explanation: 'Button name rule.',
+        pageUrl: 'https://satvam.vercel.app/',
+      },
+      {
+        kind: 'passive',
+        detector: 'http_5xx',
+        severity: 'critical',
+        title: 'HTTP 503 on /api/journeys?ts=1',
+        explanation: 'Server error 503.',
+        pageUrl: 'https://train-resque.vercel.app/',
+      },
+      {
+        kind: 'passive',
+        detector: 'http_5xx',
+        severity: 'critical',
+        title: 'HTTP 503 on /api/journeys?ts=2',
+        explanation: 'Server error 503.',
+        pageUrl: 'https://train-resque.vercel.app/simulation',
+      },
+    ]);
+
+    expect(grouped).toHaveLength(4);
+    expect(grouped[0].explanation).toContain('Observed 3× across 3 pages: /, /shop, /products');
+    expect(grouped[1].explanation).toContain('Observed 2× across 2 pages: /, /shop');
+    expect(grouped[3].explanation).toContain('Observed 2× across 2 pages: /, /simulation');
+
+    const secondPass = dedupeFindings(grouped);
+    expect(secondPass).toHaveLength(4);
+    expect(secondPass[0].explanation).toBe(grouped[0].explanation);
+
+    // Also verify assembleReportData collapses duplicate passive DB rows cleanly.
+    const runId = 'a0000000-0000-4000-8000-000000000009';
+    const db = createReportMockDb(runId);
+    for (const url of ['https://satvam.vercel.app/', 'https://satvam.vercel.app/shop', 'https://satvam.vercel.app/products']) {
+      await db.query(
+        `INSERT INTO findings (run_id, test_result_id, kind, detector, severity, title, explanation, requirement_id, page_url, confidence, verdict_model, matched_bug_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+        [runId, null, 'passive', 'secret_leak', 'critical', 'Exposed Groq API key (gsk_***6r) in /assets/index-PgfzHZw2.js', 'Detected Groq API key matching gsk_***6r.', null, url, null, null, null],
+      );
+    }
+    const report = await assembleReportData(runId, { db });
+    expect(report.findings).toHaveLength(1);
+    expect(report.summary.findingsTotal).toBe(1);
+    expect(report.findings[0].explanation).toContain('Observed 3× across 3 pages: /, /shop, /products');
   });
 
   it('builds redacted JSON/MD/HTML reports and supports API downloads and UI labelling via PATCH /api/findings/:id', async () => {
