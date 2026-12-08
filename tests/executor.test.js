@@ -305,6 +305,32 @@ describe('Phase 9 – Executor, healer, operator, and replay', () => {
     expect(failRes.evidence.trimmedDom).toContain('Continue clicked');
     expect(failRes.screenshotArtifactId).toBeTruthy();
     expect(db.events.some((e) => e.type === 'test_fail' && e.payload.screenshotUrl)).toBe(true);
+
+    // Rerun attempt 2 writes a distinct screenshot artifact path instead of overwriting attempt 1.
+    const rerunFailRes = await runTestCase({
+      runId,
+      attempt: 2,
+      testCase: {
+        id: 'T2',
+        dbId: failTcId,
+        title: 'Failing assert',
+        steps: [
+          { action: 'navigate', url: '/broken', intent: 'Open broken page' },
+          { action: 'click', target: { by: 'role', value: 'button', name: 'Continue' }, intent: 'Trigger console error' },
+          { action: 'assert', kind: 'text', expected: 'Nonexistent text', timeoutMs: 300, intent: 'Fail assert' },
+        ],
+      },
+      browser,
+      baseUrl,
+      artifactsDir: tmpDir,
+      db,
+      llmOptions: { mock: true },
+      config: { allowPrivateTargets: true, artifactsDir: tmpDir, viewportWidth: 1366, viewportHeight: 768 },
+    });
+    expect(rerunFailRes.status).toBe('fail');
+    const paths = [...db.artifacts.values()].map((a) => a.path.replace(/\\/g, '/'));
+    expect(paths).toContain(`${runId}/fail-T2-step-2.png`);
+    expect(paths).toContain(`${runId}/fail-T2-step-2-attempt-2.png`);
   });
 
   it('runs intent-only steps via operator with fast->smart escalation and converts refs to semantic locators', async () => {

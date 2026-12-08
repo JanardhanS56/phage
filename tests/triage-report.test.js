@@ -286,6 +286,27 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(report.findings).toHaveLength(1);
     expect(report.summary.findingsTotal).toBe(1);
     expect(report.findings[0].explanation).toContain('Observed 3× across 3 pages: /, /shop, /products');
+
+    // Verify duplicate screenshot artifact paths (from legacy triage reruns) are deduplicated in reports.
+    await db.query(
+      `INSERT INTO artifacts (run_id, kind, sha256, path, bytes) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [runId, 'screenshot', null, `${runId}/fail-T1-step-1.png`, 57349],
+    );
+    await db.query(
+      `INSERT INTO artifacts (run_id, kind, sha256, path, bytes) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [runId, 'screenshot', null, `${runId}/fail-T1-step-1.png`, 30414],
+    );
+    await db.query(
+      `INSERT INTO artifacts (run_id, kind, sha256, path, bytes) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [runId, 'screenshot', null, `${runId}/fail-T1-step-1-attempt-2.png`, 30500],
+    );
+    const dedupedReport = await assembleReportData(runId, { db });
+    expect(dedupedReport.screenshots).toHaveLength(2);
+    expect(dedupedReport.screenshots.map((s) => s.path)).toEqual([
+      `${runId}/fail-T1-step-1.png`,
+      `${runId}/fail-T1-step-1-attempt-2.png`,
+    ]);
+    expect(dedupedReport.screenshots[0].bytes).toBe(30414);
   });
 
   it('builds redacted JSON/MD/HTML reports and supports API downloads and UI labelling via PATCH /api/findings/:id', async () => {
