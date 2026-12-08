@@ -24,6 +24,10 @@ Aggregated comparison (`node src/eval/aggregate.js` across Neon DB runs, after h
 | optimised | train-resque | 1 | 100% | - | 93% | 100% | 9 | 2 | 17691 | 0% | 0.15 | 235206 |
 
 - **`train-resque` evaluation (`38c2db4e-6ae7-44b8-96de-63b4a5fadcf1`, `exploratory_nospec`):** Explored `7` pages, executed `13` generated tests (`12` passed, `1` failed, `100%` valid test rate, `0.15` heals/test), hit the `/simulation` login wall via `ask_user` (skipped cleanly for public/unauthenticated coverage), and detected `14` distinct true bugs (`secret_leak` Service JWT `eyJh***ko`, HTTP `503` on `/api/journeys`, HTTP `404` on `/media/train-loop.mp4`, dead Supabase DNS `ERR_NAME_NOT_RESOLVED`, and `axe` color-contrast / accessible-name issues) plus `1` `bad_test` (`14/15 = 93%` precision).
+- **Live Multimodal `vision_judge` & OpenRouter Verification (`2026-12-08`, `LLM_MOCK=0`):**
+  - OpenRouter chat (`openrouter` `nvidia/nemotron-3.5-lightning:free` via `complete()`): `ok` in `2,782 ms` (`37` prompt / `181` completion tokens, `response_format: { type: 'json_object' }` supported).
+  - NVIDIA `vision_judge` (`parseImageMockup` on `docs/screenshots/new-run.png`, `nvidia/nemotron-3.5-super-vl-120b-a12b`): extracted `12` UI/functional requirements (`R1`–`R12`) with JSON-mode enabled.
+  - OpenRouter `vision_judge` (`parseImageMockup` on `docs/screenshots/ops.png`, `nvidia/nemotron-3.5-super-vl:free`, uncached): `ok` in `17,700 ms`, extracted `21` UI/functional requirements (`R1`–`R21`) with JSON-mode enabled.
 
 ## 2. Fault injection (resilience)
 Set `LLM_FAULT_RATE=0.3` (random 429/5xx on provider calls) and run a full test.

@@ -70,12 +70,12 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
   - [x] Run `npm run migrate` and `npm run export:dataset -- --out data/export-live` against Neon Postgres.
   - [x] Confirm >=1 consented and >=1 non-consented run exist in Neon, verify non-consented run IDs/URLs and secret values never appear in `data/export-live/*.jsonl` or `DATASET_CARD.md`, and update `docs/PROGRESS.md`.
 
-### Issue 3: Live Multimodal `vision_judge` & OpenRouter End-to-End Verification
+### Issue 3: Live Multimodal `vision_judge` & OpenRouter End-to-End Verification (Resolved 2026-12-08)
 - **Context:** `src/spec/parsers/image.js` routes image mockups through `complete({ role: 'vision_judge', images: [...] })` in `src/llm/router.js` and passes under `LLM_MOCK=1` and a mocked `clientFactory` (`tests/spec-extra.test.js`). `npm run models:check` previously verified NVIDIA, OpenRouter, and Groq model listings.
-- **Gap:** Live `vision_judge` API calls with a real wireframe PNG/JPG against `nvidia/nemotron-3.5-super-vl-120b-a12b` and `openrouter` (`nvidia/nemotron-3.5-super-vl:free`) plus live OpenRouter chat completions have not yet been executed end-to-end.
+- **Resolution:** Verified live `LLM_MOCK=0` OpenRouter chat (`nvidia/nemotron-3.5-lightning:free`, `2,782 ms`), NVIDIA `vision_judge` (`nvidia/nemotron-3.5-super-vl-120b-a12b` on `docs/screenshots/new-run.png`, `12` requirements), and uncached OpenRouter `vision_judge` (`nvidia/nemotron-3.5-super-vl:free` on `docs/screenshots/ops.png`, `17,700 ms`, `21` requirements). Both vision endpoints accepted `response_format: { type: 'json_object' }` cleanly; forwarded `options.skipCache` in `src/spec/parsers/image.js` and recorded evidence in `docs/OPERATIONS_EVIDENCE.md`.
 - **Acceptance Criteria:**
-  - Smoke-test `parseImageMockup` with a real UI mockup screenshot against live `vision` tier (`LLM_MOCK=0`) and verify JSON-mode compatibility (`response_format` vs prompt-only JSON on vision endpoints).
-  - Smoke-test an `openrouter` chat candidate live and record results in `docs/OPERATIONS_EVIDENCE.md`.
+  - [x] Smoke-test `parseImageMockup` with a real UI mockup screenshot against live `vision` tier (`LLM_MOCK=0`) and verify JSON-mode compatibility (`response_format` vs prompt-only JSON on vision endpoints).
+  - [x] Smoke-test an `openrouter` chat candidate live and record results in `docs/OPERATIONS_EVIDENCE.md`.
 
 ### Issue 4: `train-resque` Benchmark, Authenticated Site & Human-Labelled Precision Evaluation (Resolved 2026-12-08)
 - **Context:** `benchmarks/satvam.json` has measured `baseline`, `optimised`, `replay-opt`, and `LLM_FAULT_RATE=0.3` runs recorded in `docs/OPERATIONS_EVIDENCE.md`.
