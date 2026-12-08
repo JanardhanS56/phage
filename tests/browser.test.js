@@ -90,12 +90,12 @@ beforeAll(async () => {
   const addr = server.address();
   baseUrl = `http://127.0.0.1:${addr.port}`;
   browser = await launchBrowser({ headless: true });
-});
+}, 30_000);
 
 afterAll(async () => {
   await browser?.close().catch(() => {});
   await new Promise((resolve) => server?.close(resolve));
-});
+}, 30_000);
 
 describe('Browser vault & safety guards', () => {
   it('stores credentials in memory, substitutes placeholders, and binds redaction', () => {

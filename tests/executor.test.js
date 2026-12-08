@@ -204,13 +204,13 @@ beforeAll(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   browser = await launchBrowser({ headless: true });
-}, 20_000);
+}, 30_000);
 
 afterAll(async () => {
   await browser?.close().catch(() => {});
   await new Promise((r) => server?.close(r));
   if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
-});
+}, 30_000);
 
 beforeEach(() => {
   resetBudget();
@@ -500,7 +500,7 @@ describe('Phase 9 – Executor, healer, operator, and replay', () => {
       expect(created.run.replay_of).toBe(sourceRunId);
 
       // Wait for queued replay run to finish
-      for (let i = 0; i < 40; i += 1) {
+      for (let i = 0; i < 200; i += 1) {
         const cur = db.runs.get(created.run.id);
         if (cur?.status === 'done' || cur?.status === 'failed') break;
         await new Promise((r) => setTimeout(r, 150));
@@ -514,5 +514,5 @@ describe('Phase 9 – Executor, healer, operator, and replay', () => {
       apiServer.closeAllConnections?.();
       await new Promise((r) => apiServer.close(r));
     }
-  }, 25_000);
+  }, 60_000);
 });

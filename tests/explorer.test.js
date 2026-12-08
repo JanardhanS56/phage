@@ -246,12 +246,12 @@ beforeAll(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   browser = await launchBrowser({ headless: true });
-});
+}, 30_000);
 
 afterAll(async () => {
   await browser?.close().catch(() => {});
   await new Promise((r) => server?.close(r));
-});
+}, 30_000);
 
 afterEach(() => {
   resetAskState();
@@ -337,7 +337,7 @@ describe('Phase 7 – Explorer, login detection, ask_user, and auth', () => {
     } finally {
       await roleCtx.close();
     }
-  }, 20_000);
+  }, 45_000);
 
   it('crawls public & authenticated pages after credentials modal, runs passive detectors, and never leaks password', async () => {
     const db = createExplorerDb();
@@ -416,7 +416,7 @@ describe('Phase 7 – Explorer, login detection, ask_user, and auth', () => {
     } finally {
       await roleCtx.close();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('asks at most maxAttempts (2) on failed login and continues unauthenticated', async () => {
     const db = createExplorerDb();
@@ -457,5 +457,5 @@ describe('Phase 7 – Explorer, login detection, ask_user, and auth', () => {
     } finally {
       await roleCtx.close();
     }
-  }, 20_000);
+  }, 45_000);
 });

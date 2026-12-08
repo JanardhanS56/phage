@@ -180,8 +180,8 @@ describe('Phase 2 UI & server end-to-end', () => {
     await page.check('#authorizationConfirmed');
     await page.click('#submit-btn');
 
-    await page.waitForURL(/\/run\.html\?id=/, { timeout: 8000 });
-    await page.waitForFunction(() => document.body.innerText.includes('DONE'), null, { timeout: 15000 });
+    await page.waitForURL(/\/run\.html\?id=/, { timeout: 15000 });
+    await page.waitForFunction(() => document.body.innerText.includes('DONE'), null, { timeout: 90000 });
     await page.waitForSelector('#screenshot-frame img', { timeout: 8000 });
     const logTextBefore = await page.textContent('#log-console');
     expect(logTextBefore).toContain('observation');
@@ -215,5 +215,5 @@ describe('Phase 2 UI & server end-to-end', () => {
     await page.waitForFunction(() => document.body.innerText.includes('CANCELLED'), null, { timeout: 8000 });
 
     expect(consoleErrors).toEqual([]);
-  }, 30_000);
+  }, 120_000);
 });

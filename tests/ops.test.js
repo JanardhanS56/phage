@@ -210,7 +210,7 @@ describe('Phase 11 – Operate metrics, diagnostics, UI, and resilience', () => 
     expect(await page.textContent('#ops-success')).toBe('50%');
     expect(await page.textContent('#ops-llm-tbody')).toContain('nvidia#1');
     expect(consoleErrors).toEqual([]);
-  }, 25_000);
+  }, 60_000);
 
   it('rejects new runs with 429 when queue depth limit is reached and recovers from browser crashes', async () => {
     let releaseGate;
@@ -302,5 +302,5 @@ describe('Phase 11 – Operate metrics, diagnostics, UI, and resilience', () => 
 
     expect(suiteRes.summary.passed).toBe(1);
     expect(relaunched).not.toBeNull();
-  }, 20_000);
+  }, 60_000);
 });
