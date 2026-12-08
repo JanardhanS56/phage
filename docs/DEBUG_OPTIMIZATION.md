@@ -1,6 +1,6 @@
 # Phage – Debugging & Optimization Phase Guide
 
-Phases `0`–`14` (plus `3.5`) and backlog Issues `2` & `4` are complete (`origin/main` at `3956bfd`, `24` test files / `82` tests passing offline). Phage is live on Infriqa Managed hosting at `https://phage-dev.infriqa.ai/` and has produced live reports (e.g. run `775f3317-110e-4931-9708-af7862580407` on `https://satvam.vercel.app`).
+Phases `0`–`14` (plus `3.5`), Backlog Issues `2`, `3`, `4`, `5` (plus Issue `1` code/smoke), and Debugging Bugs `A`–`E` are complete on `main` (`24` test files / `87` tests passing offline). See `docs/IMPROVEMENTS_PHASE.md` for the next phase.
 
 We are now in the **Debugging & Optimization Phase**: hardening production config, eliminating false `bad_test` / noisy duplicate findings, improving runtime latency/resilience, and finishing remaining submission checks.
 
@@ -27,35 +27,20 @@ Set these via `+ Add custom variable` (do **not** commit values to git):
 
 ## 2. Priority Debugging & Optimization Targets (Observed Evidence)
 
-### Bug A – `bad_test` False Failures on `<title>` Assertions (from Infriqa Run `775f3317`)
-- **Symptom**: On `https://satvam.vercel.app`, `T1`/`T2`/`T3` failed with `Text assertion failed: expected contains "Satvam — From India's Roots to Your Roots", got "SATVAM Shop Products ..."` (body text instead of `<title>`), producing 3 `bad_test` findings (`R1`, `R5`, `R6` marked `covered_fail`).
-- **Root Cause**:
-  - `src/browser/actions.js` `assert` schema supports `kind: visible | not_visible | text | url | count` (`text` checks visible body/locator text, not `document.title`).
-  - `prompts/planner.md` + `skills/assertion-writing.md` let `planner` infer `"displays the title ..."` requirements and emit `assert{kind: "text"}` for `<title>` strings.
-- **Fix Options**:
-  1. Prompt/skill fix (`prompts/planner.md`, `skills/assertion-writing.md`, `src/planner/plan.js`): instruct planner never to assert `<title>` via `assert{kind: "text"}`; assert visible `heading`/landmark text or `url` instead.
-  2. Executor enhancement (requires user confirmation per `AGENTS.md` since `src/browser/actions.js` is protected): add `kind: "title"` to `ActionSchema` (`assert`) and `executeAction`.
+### Bug A – `bad_test` False Failures on `<title>` Assertions (Resolved 2026-12-08, PR #12)
+- **Fix Applied**: Updated `prompts/planner.md` (v4), `skills/assertion-writing.md` (v2), and `INFER_PROMPT` (`src/planner/plan.js`); added `sanitizeTitleTextAssertions` (`src/planner/postprocess.js`) and tests (`tests/planner.test.js`); verified live on `https://satvam.vercel.app` (`0` `<title>` assertions, `1/1` passed).
 
-### Bug B – Duplicate Passive Findings Across Pages & Test Reruns
-- **Symptom**:
-  - Infriqa run `775f3317` reported `Exposed Groq API key (gsk_***6r)` 3 times (`/`, `/shop`, `/products`) and `Accessibility color contrast` 2 times.
-  - `train-resque` run `38c2db4e` reported `242` passive findings across `7` pages / `13` tests (the same console/fetch/503/404 errors repeated per test execution).
-- **Root Cause**:
-  - `dedupeFindings` in `src/triage/triage.js` deduplicates by `pageUrl` (`${kind}|${detector}|${title}|${pageUrl}`), and `runTestSuite` / `crawlSite` attach passive detectors per test execution without grouping identical site-wide asset/JS-bundle leaks or normalizing URL query strings.
-- **Fix Target**: `src/triage/triage.js` & `src/report/build.js` — aggregate/group identical passive findings (especially `secret_leak` on the same JS asset URL and identical `http_5xx`/`request_failed`/`console_error`), preserving affected page URLs/occurrences in `explanation` or metadata so reports stay crisp.
+### Bug B – Duplicate Passive Findings Across Pages & Test Reruns (Resolved 2026-12-08, PR #13)
+- **Fix Applied**: Updated `dedupeFindings` (`src/triage/triage.js`) for site-wide passive grouping + query normalization, added `attached.reset()` per page in `crawlSite` (`src/explorer/crawl.js`), wired `dedupeFindings` into `assembleReportData` (`src/report/build.js`), and added tests (`tests/triage-report.test.js`). Live crawls collapsed `satvam` (`3` pages) to `2` findings and `train-resque` (`7` pages) to `12` findings (down from `242`).
 
-### Bug C – Duplicate Evidence Screenshot Entries in Reports
-- **Symptom**: Run `775f3317` `Evidence Screenshots` listed `fail-T1-step-1.png` 3×, `fail-T2-step-1.png` 3×, and `fail-T3-step-1.png` 2×.
-- **Root Cause**: Triage flaky reruns (`triageFailures` calling `runTestCase` up to 2× in `src/triage/triage.js`) create multiple `artifacts` rows with the same `fail-<localId>-step-<n>.png` relative path (overwriting the file on disk and duplicating the path in `buildReports`).
-- **Fix Target**: `src/executor/run-test.js` (include `attempt` or unique suffix in failure screenshot filename, or skip duplicate artifact insert) and `src/report/build.js` (deduplicate screenshot artifacts in `Evidence Screenshots`).
+### Bug C – Duplicate Evidence Screenshot Entries in Reports (Resolved 2026-12-08, PR #14)
+- **Fix Applied**: Passed `attempt` into `captureFailureEvidence` (`src/executor/run-test.js`) for `fail-<id>-step-<n>-attempt-<k>.png` filenames, added `dedupeScreenshots` and `dedupeReportArtifacts` in `src/report/build.js`, and added regression tests in `tests/executor.test.js` and `tests/triage-report.test.js`.
 
-### Bug D – `PGHOST`/`PGUSER`/`PGDATABASE`/`PGPASSWORD`/`PGPORT` Fallback in `src/db/pool.js`
-- **Symptom**: Infriqa's Secrets UI explicitly sets `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, while `src/db/pool.js` (`getDatabaseUrl`) currently only reads `TEST_DATABASE_URL` and `DATABASE_URL`.
-- **Fix Target**: `src/db/pool.js` + `src/config.js` (fallback builder when `DATABASE_URL` is empty and `PGHOST`/`PGUSER`/`PGDATABASE` are present, tested in `tests/db.test.js`).
+### Bug D – `PGHOST`/`PGUSER`/`PGDATABASE`/`PGPASSWORD`/`PGPORT` Fallback in `src/db/pool.js` (Resolved 2026-12-08, Issue 1)
+- **Fix Applied**: Added `buildDatabaseUrlFromPgEnv` in `src/config.js` and `PG*` fallback in `src/db/pool.js`, tested in `tests/config.test.js` and `tests/db.test.js`.
 
-### Bug E – Playwright Chromium Test Timeouts Under Windows CPU Load
-- **Symptom**: Under Windows CPU load or parallel Vitest workers, individual Playwright launches take ~15–20s, causing `tests/browser.test.js` (default 5s timeout) and multi-launch suites (`tests/ops.test.js`, `tests/e2e-phase2.test.js`, `tests/explorer.test.js`, `tests/triage-report.test.js`) to hit `TestTimeoutError`.
-- **Fix Target**: Reuse a single `browser` instance across tests in `tests/browser.test.js` / `tests/ops.test.js` where safe, or set explicit per-test timeouts / `vitest.config.js` worker caps for Playwright-heavy files.
+### Bug E – Playwright Chromium Test Timeouts Under Windows CPU Load (Resolved 2026-12-08, PR #15)
+- **Fix Applied**: Added `vitest.config.js` (`testTimeout: 45_000`, `hookTimeout: 30_000`, `maxWorkers: 2`) and updated Playwright test/hook timeouts and replay polling caps across `tests/*.test.js`; `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` passes `24/24` files (`87/87` tests).
 
 ### Remaining Open Backlog (from `docs/HANDOFF.md`)
 - **Issue 3**: Live `vision_judge` (`parseImageMockup`) + `openrouter` chat completion smoke test (`docs/OPERATIONS_EVIDENCE.md`).

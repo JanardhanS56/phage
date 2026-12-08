@@ -167,3 +167,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `87` tests passing in `170.93s` on Windows).
 - New dependencies: None.
 - Known gaps: None.
+
+## Improvements Phase Prep (2026-12-08)
+- Done: Updated `docs/CODEBASE_MAP.md`, `docs/DEBUG_OPTIMIZATION.md`, and `docs/HANDOFF.md` to reflect resolved Bugs A–E, Issues 1–5 status, `vitest.config.js` (`24` files / `87` tests), and `.agents/skills/phage-verify-and-triage/SKILL.md`; added `docs/IMPROVEMENTS_PHASE.md` with the report-driven analysis protocol, Postgres diagnostics reconstruction notes, optimization tracks, and next-chat master prompt.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
+- New dependencies: None.
+- Known gaps: See `docs/HANDOFF.md` for remaining items (Infriqa `ACCESS_PASSCODE` enablement, Issues 6–8) and `docs/IMPROVEMENTS_PHASE.md` for Improvements Phase tracks.

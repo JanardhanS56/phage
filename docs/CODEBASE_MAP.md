@@ -25,7 +25,7 @@ Phage is a Node 20+ ES-module AI QA engineer (Express + Playwright + Postgres + 
 ## 2. Directory & Module Index
 
 ### Core Config, Logging & Security
-- `src/config.js`: `loadConfig`, `getConfig`, `safeConfigSummary`, `parseKeyList` — Zod-validated env config (`PORT`, `DATABASE_URL`, `NVIDIA_API_KEYS`, `OPENROUTER_API_KEYS`, `GROQ_API_KEYS`, `ACCESS_PASSCODE`, `APP_SECRET`, `ARTIFACTS_DIR`, budgets, rate limits, `LLM_MOCK`, `LLM_FAULT_RATE`).
+- `src/config.js`: `loadConfig`, `getConfig`, `safeConfigSummary`, `parseKeyList`, `buildDatabaseUrlFromPgEnv` — Zod-validated env config (`PORT`, `DATABASE_URL` + `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD`/`PGSSLMODE` fallback, `NVIDIA_API_KEYS`, `OPENROUTER_API_KEYS`, `GROQ_API_KEYS`, `ACCESS_PASSCODE`, `APP_SECRET`, `ARTIFACTS_DIR`, `RATE_LIMIT_MAX_WAIT_MS`, budgets, rate limits, `LLM_MOCK`, `LLM_FAULT_RATE`).
 - `src/logger.js`: `createLogger`, `logger`, `setRedactor` — structured JSON stdout logger with `redact()`.
 - `src/security/passcode.js`: `ACCESS_PASSCODE` cookie gate (`phage_session` HMAC-SHA256 via `APP_SECRET`, `/login.html`, `/api/auth/*`, exempts `/healthz`).
 - `src/security/ratelimit.js`: `rateLimitRuns`, `rateLimitAuth` (`429` + `Retry-After`).
@@ -33,7 +33,7 @@ Phage is a Node 20+ ES-module AI QA engineer (Express + Playwright + Postgres + 
 
 ### Server, SSE & Queue (`src/server/`)
 - `src/server/index.js`: `createApp`, `startServer`, `recoverStaleRuns` — Express + Helmet, `GET /healthz`, static `web/`, startup stale-run recovery.
-- `src/server/routes.js`: `registerRoutes` — REST endpoints:
+- `src/server/routes.js`: `registerRoutes` — REST endpoints (including `rateLimit` live-overlay hydration in `GET /api/runs/:id`):
   - `POST /api/runs`, `GET /api/runs`, `GET /api/runs/:id`, `GET /api/runs/:id/events`
   - `POST /api/runs/:id/answer`, `POST /api/runs/:id/cancel`, `POST /api/runs/:id/test-ask`
   - `GET /api/artifacts/:id`, `GET /api/runs/:id/report`, `PATCH /api/findings/:id`
@@ -57,7 +57,7 @@ Phage is a Node 20+ ES-module AI QA engineer (Express + Playwright + Postgres + 
 
 ### LLM Router, Key Pool & Prompts (`src/llm/`, `config/`, `prompts/`, `skills/`)
 - `config/llm.json`: provider base URLs (`nvidia`, `openrouter`, `groq`), tier candidate lists (`fast`, `smart`, `vision`), role-to-tier map, escalation & temperatures.
-- `src/llm/router.js`: `complete` — cache lookup, `LLM_MOCK=1` fixtures (`tests/fixtures/llm/*.json`), key rotation, cross-provider fallback, JSON repair retry, tier escalation, circuit breaker, `LLM_FAULT_RATE` fault injection, `llm_calls` persistence.
+- `src/llm/router.js`: `complete` — cache lookup, `LLM_MOCK=1` fixtures (`tests/fixtures/llm/*.json`), key rotation, cross-provider fallback, JSON repair retry, tier escalation, circuit breaker, `AbortSignal`-aware bounded rate-limit auto-wait (`waitOnRateLimitMs`), `LLM_FAULT_RATE` fault injection, `llm_calls` persistence.
 - `src/llm/providers.js`: OpenAI SDK client factory, multimodal message builder, `listProviderModels`.
 - `src/llm/keypool.js`: per-key RPM token bucket, round-robin, `429` cooldown (`Retry-After`), `provider#N` aliases.
 - `src/llm/json.js`: `stripJsonFences`, `parseAndValidateJson`, `buildRepairPrompt`.
@@ -71,10 +71,10 @@ Phage is a Node 20+ ES-module AI QA engineer (Express + Playwright + Postgres + 
 - `src/browser/`: `session.js` (Playwright launch/contexts/screenshots/traces), `snapshot.js` (ARIA tree + `eN` refs + diff), `actions.js` (`ActionSchema` + `executeAction`), `vault.js` (`{{cred.role.field}}` substitution), `guards.js` (origin/destructive/rate/page caps), `secret-scan.js`, `detectors.js`.
 - `src/spec/`: `ingest.js`, `normalize.js`, `parsers/{gherkin,user-stories,markdown,text,pdf,docx,openapi,spreadsheet,image}.js`.
 - `src/explorer/`: `crawl.js` (`crawlSite`), `login-detect.js` (`detectLoginWall`), `auth.js` (`authenticateRole`), `sitemap.js` (`buildSiteMap`).
-- `src/planner/`: `schema.js` (Zod schemas, disallows `ref` in persisted tests), `postprocess.js` (`dedupeTests`, `capTestsByLimit`), `plan.js` (`generatePlan`).
-- `src/executor/`: `locate.js` (exact + fuzzy match), `heal.js` (`healLocator`), `operator.js` (`runOperator`), `run-test.js` (`runTestCase`, `runTestSuite`).
-- `src/triage/triage.js`: `dedupeFindings`, `triageFailures`.
-- `src/report/`: `build.js` (`assembleReportData`, `buildReports`), `templates/{html,markdown}.js`.
+- `src/planner/`: `schema.js` (Zod schemas, disallows `ref` in persisted tests), `postprocess.js` (`sanitizeTitleTextAssertions`, `dedupeTests`, `capTestsByLimit`), `plan.js` (`generatePlan`).
+- `src/executor/`: `locate.js` (exact + fuzzy match), `heal.js` (`healLocator`), `operator.js` (`runOperator`), `run-test.js` (`runTestCase`, `runTestSuite`, attempt-scoped failure screenshots).
+- `src/triage/triage.js`: `dedupeFindings` (site-wide passive grouping + page labels), `triageFailures`.
+- `src/report/`: `build.js` (`assembleReportData`, `dedupeScreenshots`, `dedupeReportArtifacts`, `buildReports`), `templates/{html,markdown}.js`.
 
 ### Operations, Evaluation, Dataset Export & Scripts
 - `src/ops/`: `metrics.js` (`getOpsSummary`, `getPrometheusMetrics`), `diagnostics.js` (`getRunDiagnostics`).
@@ -86,13 +86,14 @@ Phage is a Node 20+ ES-module AI QA engineer (Express + Playwright + Postgres + 
 ### Web Frontend (`web/`, vanilla HTML/CSS/JS, no build step)
 - `web/styles/tokens.css`, `web/styles/app.css` (palette: pale yellow 60%, black 30%, white 10%).
 - `web/index.html` + `web/js/new-run.js` (new run form, spec upload, missing-keys `#system-banner`).
-- `web/run.html` + `web/js/run.js` (live SSE log, filters, screenshot frame, `ask_user` modal, `RATE_LIMITED` banner, diagnostics download).
+- `web/run.html` + `web/js/run.js` (live SSE log, filters, screenshot frame, `ask_user` modal, `RATE_LIMITED` banner + reload hydration, diagnostics download).
 - `web/report.html` + `web/js/report.js` (findings, human label `PATCH /api/findings/:id`, coverage, test table, JSON/MD/HTML download).
 - `web/history.html` + `web/js/history.js` (past runs + replay).
 - `web/ops.html` + `web/js/ops.js` (metrics, key pool & circuit breaker health).
 - `web/login.html` + `web/js/login.js` (`ACCESS_PASSCODE` unlock).
 
-### Tests (`tests/`)
-24 Vitest files (`82` tests offline under `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`):
+### Tests (`tests/`, `vitest.config.js`) & Agent Customizations (`.agents/`)
+24 Vitest files (`87` tests passing offline under `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` with `vitest.config.js` `maxWorkers: 2`, `testTimeout: 45_000`, `hookTimeout: 30_000`):
 - Unit/security: `config`, `redact`, `db`, `ssrf`, `ratelimit`, `passcode`, `events`, `sse`, `queue`, `llm`, `spec`, `spec-extra`, `planner`, `eval`, `export`, `error-polish`.
 - Integration/Playwright: `server`, `orchestrator`, `browser`, `explorer`, `executor`, `triage-report`, `ops`, `e2e-phase2`.
+- Workspace skill: `.agents/skills/phage-verify-and-triage/SKILL.md`.
