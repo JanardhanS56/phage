@@ -3,7 +3,7 @@
 Read `docs/BASEPLAN.md`, `docs/PROGRESS.md`, `docs/CODEBASE_MAP.md`, and `docs/DEBUG_OPTIMIZATION.md` before doing anything.
 
 ## Ground rules
-1. Work on ONE phase at a time, exactly as defined in `docs/MASTER_PROMPT.md`. Do not start the next phase.
+1. Work on ONE phase, bug, or open issue at a time (per `docs/MASTER_PROMPT.md`, `docs/DEBUG_OPTIMIZATION.md`, or `docs/HANDOFF.md`). Do not start the next item until verified.
 2. Do not change the architecture, folder layout, action protocol, DB schema or JSON shapes in BASEPLAN without asking the user first. Schema changes = a new numbered migration, never edit applied ones.
 3. Stack: Node 20+, ES modules, Express, Playwright (+ `@axe-core/playwright`), `openai` SDK (used against NVIDIA / OpenRouter / Groq base URLs), `zod`, `pg` (Neon), `dotenv`, `vitest`. Frontend: vanilla HTML/CSS/JS, no build step.
 4. Never execute LLM-generated code. LLM output is JSON only, validated by zod, then run by our interpreters.
@@ -20,12 +20,12 @@ Read `docs/BASEPLAN.md`, `docs/PROGRESS.md`, `docs/CODEBASE_MAP.md`, and `docs/D
 15. Do not invent model names or provider limits. Read them from `config/llm.json`; verify with `npm run models:check`.
 
 ## Git workflow
-- One branch per phase from an up-to-date main: `phase-<N>-<short-name>` (e.g. `phase-1-database`).
+- One branch per phase or issue from up-to-date `origin/main`: `phase-<N>-<short-name>`, `fix/<short-name>`, or `feat/<short-name>`. Run `git fetch origin` before branching so consecutive issue branches never stack unmerged work.
 - Micro-commits: one logical change per commit (a module, a test file, a doc update). If a commit touches unrelated things or exceeds roughly 150 changed lines, split it.
 - Commit as soon as a unit works and its tests pass. Never commit a red `npm test`.
 - Message format (Conventional Commits): `type(scope): summary` with types `feat`, `fix`, `test`, `docs`, `chore`, `refactor`, `ci`. Example: `feat(llm): add key pool with 429 cooldown`. Body optional, one or two lines on why.
 - Push after every commit, or at least every 3 commits. If a push fails, stop and tell the user.
 - Before every commit run `git status` and `git diff --staged`; make sure no secrets, `.env`, `data/`, `reports/`, `node_modules` or API keys are staged. The repo will be public.
-- End of phase: update `docs/PROGRESS.md` (done / how to run / new dependencies / known gaps), commit it, push the branch, merge into `main` with `--no-ff` (or open a PR if asked), tag `phase-<N>-done`, push `main` and the tag.
+- End of phase/issue: update `docs/PROGRESS.md` (done / how to run / new dependencies / known gaps), commit it, and push the branch. If the user asks for a PR, open it (or provide `https://github.com/JanardhanS56/phage/pull/new/<branch>` when `gh` CLI is unavailable) and leave `main` clean; otherwise merge into `main` with `--no-ff` (tag `phase-<N>-done` for phases) and push `main`.
 - Never force-push, rewrite history, or delete branches/tags without asking the user.
 - If you break something, fix it with a new commit (`fix(...)` or `revert`), do not hide it.
