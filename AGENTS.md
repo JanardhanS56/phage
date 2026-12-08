@@ -1,6 +1,6 @@
 # AGENTS.md – Rules for coding agents (Antigravity etc.)
 
-Read `docs/BASEPLAN.md` and `docs/PROGRESS.md` before doing anything.
+Read `docs/BASEPLAN.md`, `docs/PROGRESS.md`, `docs/CODEBASE_MAP.md`, and `docs/DEBUG_OPTIMIZATION.md` before doing anything.
 
 ## Ground rules
 1. Work on ONE phase at a time, exactly as defined in `docs/MASTER_PROMPT.md`. Do not start the next phase.
