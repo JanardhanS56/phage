@@ -155,3 +155,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run --testTimeout=45000 tests/triage-report.test.js tests/eval.test.js` (`2` files, `6` tests passing); live `crawlSite` verification collapsed `satvam.vercel.app` (`3` pages) to `2` grouped passive findings and `train-resque.vercel.app` (`7` pages) to `12` grouped passive findings (down from `242`).
 - New dependencies: None.
 - Known gaps: None for Bug B (`tests/explorer.test.js:342` hits the pre-existing `20_000` ms Windows Playwright timeout tracked in Bug E).
+
+## Bug C – Deduplicate failure screenshot artifacts across triage reruns (2026-12-08)
+- Done: Passed `attempt` into `captureFailureEvidence` in `src/executor/run-test.js` so triage reruns (`attempt > 1`) write `fail-<testId>-step-<stepIndex>-attempt-<attempt>.png` instead of overwriting attempt 1's screenshot on disk. Added `dedupeScreenshots` and `dedupeReportArtifacts` in `src/report/build.js` (`assembleReportData`) so `Evidence Screenshots` and report artifacts never contain duplicate path entries even on legacy runs; added regression assertions in `tests/executor.test.js` and `tests/triage-report.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npx vitest run --testTimeout=45000 --maxWorkers=1 tests/triage-report.test.js tests/executor.test.js`
+- New dependencies: None.
+- Known gaps: None for Bug C (`tests/executor.test.js:510` hits the pre-existing `6,000` ms replay polling timeout under Windows Playwright launch tracked in Bug E).

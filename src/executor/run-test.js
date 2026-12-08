@@ -32,6 +32,7 @@ async function captureFailureEvidence({
   runId,
   testId,
   stepIndex,
+  attempt = 1,
   error,
   consoleErrors,
   artifactsDir,
@@ -47,9 +48,11 @@ async function captureFailureEvidence({
   let screenshotArtifactId = null;
   let screenshotUrl = null;
   try {
+    const shotName =
+      attempt > 1 ? `fail-${testId}-step-${stepIndex}-attempt-${attempt}` : `fail-${testId}-step-${stepIndex}`;
     const shot = await captureScreenshot(page, {
       runId: runId || 'run',
-      name: `fail-${testId}-step-${stepIndex}`,
+      name: shotName,
       artifactsDir,
     });
     if (db && runId) {
@@ -329,6 +332,7 @@ export async function runTestCase({
           runId,
           testId,
           stepIndex: failedStep ?? 0,
+          attempt,
           error: errorMsg,
           consoleErrors,
           artifactsDir: artifactsDir || config.artifactsDir,
