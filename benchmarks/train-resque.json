@@ -1,5 +1,42 @@
 {
   "name": "train-resque",
   "url": "https://train-resque.vercel.app",
-  "roles": []
+  "roles": ["user"],
+  "knownIssues": [
+    {
+      "id": "TR-1",
+      "description": "Exposed Service JWT token in client Next.js JS chunk",
+      "detector": "secret_leak",
+      "keywords": ["Service JWT", "eyJh", "token"],
+      "detectableBlackBox": "yes"
+    },
+    {
+      "id": "TR-2",
+      "description": "Missing hero video asset /media/train-loop.mp4 returning HTTP 404",
+      "detector": "http_4xx",
+      "keywords": ["404", "train-loop.mp4"],
+      "detectableBlackBox": "yes"
+    },
+    {
+      "id": "TR-3",
+      "description": "Journeys API endpoint /api/journeys returning HTTP 503",
+      "detector": "http_5xx",
+      "keywords": ["503", "/api/journeys"],
+      "detectableBlackBox": "yes"
+    },
+    {
+      "id": "TR-4",
+      "description": "Unresolvable Supabase backend host causing failed fetch/console errors",
+      "detector": "request_failed",
+      "keywords": ["ERR_NAME_NOT_RESOLVED", "supabase.co", "/rest/v1/"],
+      "detectableBlackBox": "yes"
+    },
+    {
+      "id": "TR-5",
+      "description": "WCAG serious color contrast and accessible-name violations",
+      "detector": "axe",
+      "keywords": ["contrast", "accessible name", "axe"],
+      "detectableBlackBox": "yes"
+    }
+  ]
 }

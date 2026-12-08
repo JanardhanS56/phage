@@ -14,13 +14,16 @@ Same site (`https://satvam.vercel.app/`, `benchmarks/satvam.json`, `--max-pages 
 | Planner calls on replay run | 2 (no replay) | 0 (0.5 avg w/ replay) | -100% |
 | Rate-limit (429) errors surfaced to the user | 0 | 0 | 0 |
 
-Aggregated comparison (`node src/eval/aggregate.js` across Neon DB runs):
+Aggregated comparison (`node src/eval/aggregate.js` across Neon DB runs, after human labelling in `web/report.html` via `PATCH /api/findings/:id`):
 
 | Experiment | Benchmark | Repeats | Valid Test % | Bug Detect % | Precision | Req Cov % | LLM Calls | Planner Calls | Tokens | Cache Hit % | Heals/Test | Wall Time (ms) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| baseline | satvam | 1 | 75% | 100% | - | 67% | 5 | 2 | 10066 | 0% | 0 | 125911 |
-| optimised | satvam | 1 | 75% | 100% | - | 67% | 5 | 2 | 7623 | 20% | 0 | 113063 |
-| replay-opt | satvam | 2 | 75% | 50% | - | 67% | 3 | 0.5 | 4747 | 38% | 0 | 50021 |
+| baseline | satvam | 1 | 75% | 100% | 86% | 67% | 5 | 2 | 10066 | 0% | 0 | 125911 |
+| optimised | satvam | 1 | 75% | 100% | 86% | 67% | 5 | 2 | 7623 | 20% | 0 | 113063 |
+| replay-opt | satvam | 2 | 75% | 50% | 43% | 67% | 3 | 0.5 | 4747 | 38% | 0 | 50021 |
+| optimised | train-resque | 1 | 100% | - | 93% | 100% | 9 | 2 | 17691 | 0% | 0.15 | 235206 |
+
+- **`train-resque` evaluation (`38c2db4e-6ae7-44b8-96de-63b4a5fadcf1`, `exploratory_nospec`):** Explored `7` pages, executed `13` generated tests (`12` passed, `1` failed, `100%` valid test rate, `0.15` heals/test), hit the `/simulation` login wall via `ask_user` (skipped cleanly for public/unauthenticated coverage), and detected `14` distinct true bugs (`secret_leak` Service JWT `eyJh***ko`, HTTP `503` on `/api/journeys`, HTTP `404` on `/media/train-loop.mp4`, dead Supabase DNS `ERR_NAME_NOT_RESOLVED`, and `axe` color-contrast / accessible-name issues) plus `1` `bad_test` (`14/15 = 93%` precision).
 
 ## 2. Fault injection (resilience)
 Set `LLM_FAULT_RATE=0.3` (random 429/5xx on provider calls) and run a full test.
