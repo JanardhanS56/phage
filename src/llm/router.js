@@ -180,6 +180,61 @@ function extractUsage(completion) {
   };
 }
 
+function createAbortError(message = 'Run cancelled') {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+function sleepWithAbort(ms, signal) {
+  if (ms <= 0) return Promise.resolve();
+  if (signal?.aborted) return Promise.reject(createAbortError());
+  return new Promise((resolve, reject) => {
+    // Add 15ms buffer so OS timer jitter does not wake 1ms before cooldownUntilMs.
+    const timer = setTimeout(() => {
+      signal?.removeEventListener?.('abort', onAbort);
+      resolve();
+    }, ms + 15);
+    timer.unref?.();
+    function onAbort() {
+      clearTimeout(timer);
+      reject(createAbortError());
+    }
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
+}
+
+function computeRateLimitState(pool, llmCfg, tiersToTry, errors) {
+  const poolStatus = pool.getStatus ? pool.getStatus() : {};
+  const providers = new Set(
+    tiersToTry.flatMap((t) => (llmCfg.tiers?.[t] || []).map((c) => c.provider)),
+  );
+  let minCooldownMs = Infinity;
+  let minRefillMs = Infinity;
+
+  for (const provider of providers) {
+    for (const entry of poolStatus[provider] || []) {
+      if (entry.coolingDown) {
+        minCooldownMs = Math.min(minCooldownMs, entry.cooldownRemainingMs || 0);
+      } else if ((entry.tokens ?? 1) < 1) {
+        const rpm = Math.max(1, Number(entry.rpm) || 20);
+        minRefillMs = Math.min(minRefillMs, Math.ceil(60_000 / rpm));
+      }
+    }
+  }
+
+  const effectiveCooldownMs = Number.isFinite(minCooldownMs) ? minCooldownMs : minRefillMs;
+  const allRateLimited =
+    Number.isFinite(effectiveCooldownMs) ||
+    (errors.length > 0 && errors.every((e) => e.includes('no key available') || e.includes('429')));
+
+  return {
+    allRateLimited,
+    retryMs: Number.isFinite(effectiveCooldownMs) ? effectiveCooldownMs : 60_000,
+    hasBoundedCooldown: Number.isFinite(effectiveCooldownMs),
+  };
+}
+
 /**
  * Route an LLM call through cache, budget, mock fixtures, key pool,
  * provider fallback, JSON validation/repair, circuit breaker, and DB telemetry.
@@ -211,6 +266,9 @@ export async function complete(options) {
     random = Math.random,
     now = Date.now,
     budgetLimits,
+    waitOnRateLimitMs = 0,
+    signal = null,
+    sleep = sleepWithAbort,
   } = options || {};
 
   if (!role) throw new TypeError('role is required');
@@ -363,268 +421,302 @@ export async function complete(options) {
     Array.isArray(llmCfg.tiers?.smart) &&
     llmCfg.tiers.smart.length > 0;
 
-  const tiersToTry = [baseTier];
-  const errors = [];
-  let sawInvalidJson = false;
+  const maxWaitMs = Math.max(0, Number(waitOnRateLimitMs) || 0);
+  let waitedMs = 0;
 
-  for (let tIdx = 0; tIdx < tiersToTry.length; tIdx += 1) {
-    const activeTier = tiersToTry[tIdx];
-    const candidates = llmCfg.tiers?.[activeTier] || [];
+  while (true) {
+    if (signal?.aborted) throw createAbortError();
 
-    for (const candidate of candidates) {
-      const { provider, model } = candidate;
-      if (isCircuitOpen(provider, now)) {
-        errors.push(`${provider}/${model}: circuit open`);
-        continue;
-      }
+    const tiersToTry = [baseTier];
+    const errors = [];
+    let sawInvalidJson = false;
 
-      const maxKeyAttempts = Math.max(1, pool.getKeyCount ? pool.getKeyCount(provider) : 1);
-      for (let kAttempt = 0; kAttempt < maxKeyAttempts; kAttempt += 1) {
-        const keyInfo = pool.acquireKey(provider);
-        if (!keyInfo) {
-          errors.push(`${provider}/${model}: no key available`);
-          break;
+    for (let tIdx = 0; tIdx < tiersToTry.length; tIdx += 1) {
+      const activeTier = tiersToTry[tIdx];
+      const candidates = llmCfg.tiers?.[activeTier] || [];
+
+      for (const candidate of candidates) {
+        const { provider, model } = candidate;
+        if (isCircuitOpen(provider, now)) {
+          errors.push(`${provider}/${model}: circuit open`);
+          continue;
         }
 
-        checkBudget(runId, budgetLimits);
-        const client = clientFactory(provider, keyInfo.key, { llmConfig: llmCfg });
-        const messages = buildChatMessages({ system: effectiveSystem, user, images });
-        const startMs = now();
+        const maxKeyAttempts = Math.max(1, pool.getKeyCount ? pool.getKeyCount(provider) : 1);
+        for (let kAttempt = 0; kAttempt < maxKeyAttempts; kAttempt += 1) {
+          if (signal?.aborted) throw createAbortError();
+          const keyInfo = pool.acquireKey(provider);
+          if (!keyInfo) {
+            errors.push(`${provider}/${model}: no key available`);
+            break;
+          }
 
-        try {
-          const completion = await invokeChat({
-            client,
-            model,
-            messages,
-            temperature,
-            jsonMode,
-            faultRate,
-            random,
-          });
-          const latencyMs = Math.max(0, now() - startMs);
-          recordCircuitSuccess(provider);
-          const usage = extractUsage(completion);
-          recordUsage(runId, usage);
+          checkBudget(runId, budgetLimits);
+          const client = clientFactory(provider, keyInfo.key, { llmConfig: llmCfg });
+          const messages = buildChatMessages({ system: effectiveSystem, user, images });
+          const startMs = now();
 
-          let rawText = extractMessageText(completion);
-          let parsed = parseAndValidateJson(rawText, schema);
-
-          if (!parsed.ok) {
-            sawInvalidJson = true;
-            // One repair retry with the validation/parse error message.
-            checkBudget(runId, budgetLimits);
-            const repairMessages = [
-              ...messages,
-              { role: 'assistant', content: rawText },
-              { role: 'user', content: buildRepairPrompt({ raw: rawText, error: parsed.error }) },
-            ];
-            const repairStart = now();
-            const repairCompletion = await invokeChat({
+          try {
+            const completion = await invokeChat({
               client,
               model,
-              messages: repairMessages,
-              temperature: 0,
+              messages,
+              temperature,
               jsonMode,
               faultRate,
               random,
             });
-            const repairUsage = extractUsage(repairCompletion);
-            recordUsage(runId, repairUsage);
-            usage.promptTokens += repairUsage.promptTokens;
-            usage.completionTokens += repairUsage.completionTokens;
+            const latencyMs = Math.max(0, now() - startMs);
+            recordCircuitSuccess(provider);
+            const usage = extractUsage(completion);
+            recordUsage(runId, usage);
 
-            rawText = extractMessageText(repairCompletion);
-            parsed = parseAndValidateJson(rawText, schema);
-            const totalLatency = latencyMs + Math.max(0, now() - repairStart);
+            let rawText = extractMessageText(completion);
+            let parsed = parseAndValidateJson(rawText, schema);
 
             if (!parsed.ok) {
-              errors.push(`${provider}/${model} (${keyInfo.alias}): invalid JSON: ${parsed.error}`);
-              await persistTelemetry({
-                db,
-                runId,
-                extraSecrets,
-                entry: {
-                  runId,
-                  role,
-                  tier: activeTier,
-                  provider,
-                  model,
-                  keyAlias: keyInfo.alias,
-                  ...usage,
-                  latencyMs: totalLatency,
-                  cacheHit: false,
-                  ok: false,
-                  error: parsed.error,
-                  promptVersion,
-                  skills: skillRefs,
-                  request: { role, promptVersion, system: effectiveSystem, user },
-                  response: { raw: rawText },
-                },
-                eventPayload: {
-                  role,
-                  tier: activeTier,
-                  provider,
-                  model,
-                  keyAlias: keyInfo.alias,
-                  ...usage,
-                  latencyMs: totalLatency,
-                  cacheHit: false,
-                  ok: false,
-                  error: parsed.error,
-                },
+              sawInvalidJson = true;
+              // One repair retry with the validation/parse error message.
+              checkBudget(runId, budgetLimits);
+              const repairMessages = [
+                ...messages,
+                { role: 'assistant', content: rawText },
+                { role: 'user', content: buildRepairPrompt({ raw: rawText, error: parsed.error }) },
+              ];
+              const repairStart = now();
+              const repairCompletion = await invokeChat({
+                client,
+                model,
+                messages: repairMessages,
+                temperature: 0,
+                jsonMode,
+                faultRate,
+                random,
               });
+              const repairUsage = extractUsage(repairCompletion);
+              recordUsage(runId, repairUsage);
+              usage.promptTokens += repairUsage.promptTokens;
+              usage.completionTokens += repairUsage.completionTokens;
+
+              rawText = extractMessageText(repairCompletion);
+              parsed = parseAndValidateJson(rawText, schema);
+              const totalLatency = latencyMs + Math.max(0, now() - repairStart);
+
+              if (!parsed.ok) {
+                errors.push(`${provider}/${model} (${keyInfo.alias}): invalid JSON: ${parsed.error}`);
+                await persistTelemetry({
+                  db,
+                  runId,
+                  extraSecrets,
+                  entry: {
+                    runId,
+                    role,
+                    tier: activeTier,
+                    provider,
+                    model,
+                    keyAlias: keyInfo.alias,
+                    ...usage,
+                    latencyMs: totalLatency,
+                    cacheHit: false,
+                    ok: false,
+                    error: parsed.error,
+                    promptVersion,
+                    skills: skillRefs,
+                    request: { role, promptVersion, system: effectiveSystem, user },
+                    response: { raw: rawText },
+                  },
+                  eventPayload: {
+                    role,
+                    tier: activeTier,
+                    provider,
+                    model,
+                    keyAlias: keyInfo.alias,
+                    ...usage,
+                    latencyMs: totalLatency,
+                    cacheHit: false,
+                    ok: false,
+                    error: parsed.error,
+                  },
+                });
+                break;
+              }
+            }
+
+            const finalLatency = Math.max(0, now() - startMs);
+            if (!skipCache) {
+              await setCachedResponse(
+                cacheHash,
+                { provider, model, data: parsed.data },
+                { db, extraSecrets },
+              );
+            }
+
+            await persistTelemetry({
+              db,
+              runId,
+              extraSecrets,
+              entry: {
+                runId,
+                role,
+                tier: activeTier,
+                provider,
+                model,
+                keyAlias: keyInfo.alias,
+                ...usage,
+                latencyMs: finalLatency,
+                cacheHit: false,
+                ok: true,
+                promptVersion,
+                skills: skillRefs,
+                request: { role, promptVersion, system: effectiveSystem, user },
+                response: parsed.data,
+              },
+              eventPayload: {
+                role,
+                tier: activeTier,
+                provider,
+                model,
+                keyAlias: keyInfo.alias,
+                ...usage,
+                latencyMs: finalLatency,
+                cacheHit: false,
+                ok: true,
+              },
+            });
+
+            return {
+              data: parsed.data,
+              raw: rawText,
+              cached: false,
+              role,
+              tier: activeTier,
+              provider,
+              model,
+              keyAlias: keyInfo.alias,
+              usage,
+              latencyMs: finalLatency,
+            };
+          } catch (err) {
+            if (err?.code === 'BUDGET_EXCEEDED' || err?.name === 'AbortError') throw err;
+            const latencyMs = Math.max(0, now() - startMs);
+            const status = Number(err?.status || err?.response?.status || 0);
+            const errMsg = redact(err?.message || String(err), extraSecrets);
+            errors.push(`${provider}/${model} (${keyInfo.alias}): ${errMsg}`);
+
+            if (status === 429) {
+              pool.markCooldown(provider, keyInfo.alias, parseRetryAfterMs(err, 60_000, now));
+            } else if (status === 401 || status === 403) {
+              pool.markCooldown(provider, keyInfo.alias, 300_000);
+              recordCircuitFailure(provider, errMsg, now);
+            } else {
+              recordCircuitFailure(provider, errMsg, now);
+            }
+
+            await persistTelemetry({
+              db,
+              runId,
+              extraSecrets,
+              entry: {
+                runId,
+                role,
+                tier: activeTier,
+                provider,
+                model,
+                keyAlias: keyInfo.alias,
+                promptTokens: 0,
+                completionTokens: 0,
+                latencyMs,
+                cacheHit: false,
+                ok: false,
+                error: errMsg,
+                promptVersion,
+                skills: skillRefs,
+                request: { role, promptVersion, system: effectiveSystem, user },
+                response: null,
+              },
+              eventPayload: {
+                role,
+                tier: activeTier,
+                provider,
+                model,
+                keyAlias: keyInfo.alias,
+                latencyMs,
+                cacheHit: false,
+                ok: false,
+                status: status || undefined,
+                error: errMsg,
+              },
+            });
+
+            // For 404 (bad model) or 5xx/network errors, move to next candidate; for 429/401 try next key.
+            if (status !== 429 && status !== 401 && status !== 403) {
               break;
             }
           }
-
-          const finalLatency = Math.max(0, now() - startMs);
-          if (!skipCache) {
-            await setCachedResponse(
-              cacheHash,
-              { provider, model, data: parsed.data },
-              { db, extraSecrets },
-            );
-          }
-
-          await persistTelemetry({
-            db,
-            runId,
-            extraSecrets,
-            entry: {
-              runId,
-              role,
-              tier: activeTier,
-              provider,
-              model,
-              keyAlias: keyInfo.alias,
-              ...usage,
-              latencyMs: finalLatency,
-              cacheHit: false,
-              ok: true,
-              promptVersion,
-              skills: skillRefs,
-              request: { role, promptVersion, system: effectiveSystem, user },
-              response: parsed.data,
-            },
-            eventPayload: {
-              role,
-              tier: activeTier,
-              provider,
-              model,
-              keyAlias: keyInfo.alias,
-              ...usage,
-              latencyMs: finalLatency,
-              cacheHit: false,
-              ok: true,
-            },
-          });
-
-          return {
-            data: parsed.data,
-            raw: rawText,
-            cached: false,
-            role,
-            tier: activeTier,
-            provider,
-            model,
-            keyAlias: keyInfo.alias,
-            usage,
-            latencyMs: finalLatency,
-          };
-        } catch (err) {
-          if (err?.code === 'BUDGET_EXCEEDED') throw err;
-          const latencyMs = Math.max(0, now() - startMs);
-          const status = Number(err?.status || err?.response?.status || 0);
-          const errMsg = redact(err?.message || String(err), extraSecrets);
-          errors.push(`${provider}/${model} (${keyInfo.alias}): ${errMsg}`);
-
-          if (status === 429) {
-            pool.markCooldown(provider, keyInfo.alias, parseRetryAfterMs(err, 60_000, now));
-          } else if (status === 401 || status === 403) {
-            pool.markCooldown(provider, keyInfo.alias, 300_000);
-            recordCircuitFailure(provider, errMsg, now);
-          } else {
-            recordCircuitFailure(provider, errMsg, now);
-          }
-
-          await persistTelemetry({
-            db,
-            runId,
-            extraSecrets,
-            entry: {
-              runId,
-              role,
-              tier: activeTier,
-              provider,
-              model,
-              keyAlias: keyInfo.alias,
-              promptTokens: 0,
-              completionTokens: 0,
-              latencyMs,
-              cacheHit: false,
-              ok: false,
-              error: errMsg,
-              promptVersion,
-              skills: skillRefs,
-              request: { role, promptVersion, system: effectiveSystem, user },
-              response: null,
-            },
-            eventPayload: {
-              role,
-              tier: activeTier,
-              provider,
-              model,
-              keyAlias: keyInfo.alias,
-              latencyMs,
-              cacheHit: false,
-              ok: false,
-              status: status || undefined,
-              error: errMsg,
-            },
-          });
-
-          // For 404 (bad model) or 5xx/network errors, move to next candidate; for 429/401 try next key.
-          if (status !== 429 && status !== 401 && status !== 403) {
-            break;
-          }
         }
+      }
+
+      if (sawInvalidJson && canEscalate && !tiersToTry.includes('smart')) {
+        tiersToTry.push('smart');
       }
     }
 
-    if (sawInvalidJson && canEscalate && !tiersToTry.includes('smart')) {
-      tiersToTry.push('smart');
+    const { allRateLimited, retryMs, hasBoundedCooldown } = computeRateLimitState(
+      pool,
+      llmCfg,
+      tiersToTry,
+      errors,
+    );
+    const remainingBudgetMs = maxWaitMs - waitedMs;
+
+    if (
+      allRateLimited &&
+      hasBoundedCooldown &&
+      retryMs > 0 &&
+      remainingBudgetMs > 0 &&
+      retryMs <= remainingBudgetMs
+    ) {
+      if (runId && (db || isDbAvailable())) {
+        await emit(
+          runId,
+          {
+            type: 'status',
+            role,
+            payload: {
+              state: 'RATE_LIMITED',
+              message: `All LLM providers are rate-limited; waiting (~${Math.ceil(retryMs / 1000)}s cooldown).`,
+              retryAfterMs: retryMs,
+            },
+          },
+          { db },
+        ).catch(() => {});
+      }
+
+      await sleep(retryMs, signal);
+      waitedMs += retryMs;
+      continue;
     }
-  }
 
-  const poolStatus = pool.getStatus ? pool.getStatus() : {};
-  const cooldownRemainingMs = Object.values(poolStatus)
-    .flat()
-    .filter((entry) => entry.coolingDown)
-    .reduce((min, entry) => Math.min(min, entry.cooldownRemainingMs || 0), Infinity);
-  const allRateLimited =
-    Number.isFinite(cooldownRemainingMs) ||
-    (errors.length > 0 && errors.every((e) => e.includes('no key available') || e.includes('429')));
-
-  if (allRateLimited && runId && (db || isDbAvailable())) {
-    const retryMs = Number.isFinite(cooldownRemainingMs) ? cooldownRemainingMs : 60_000;
-    await emit(
-      runId,
-      {
-        type: 'status',
-        role,
-        payload: {
-          state: 'RATE_LIMITED',
-          message: `All LLM providers are rate-limited; waiting (~${Math.ceil(retryMs / 1000)}s cooldown).`,
-          retryAfterMs: retryMs,
+    if (allRateLimited && runId && (db || isDbAvailable())) {
+      await emit(
+        runId,
+        {
+          type: 'status',
+          role,
+          payload: {
+            state: 'RATE_LIMITED',
+            message: `All LLM providers are rate-limited; waiting (~${Math.ceil(retryMs / 1000)}s cooldown).`,
+            retryAfterMs: retryMs,
+          },
         },
-      },
-      { db },
-    ).catch(() => {});
-  }
+        { db },
+      ).catch(() => {});
+    }
 
-  const finalErr = new Error(
-    `All LLM candidates failed for role "${role}" (tier ${baseTier}): ${errors.join(' | ')}`,
-  );
-  if (allRateLimited) finalErr.code = 'ALL_PROVIDERS_RATE_LIMITED';
-  throw finalErr;
+    const finalErr = new Error(
+      `All LLM candidates failed for role "${role}" (tier ${baseTier}): ${errors.join(' | ')}`,
+    );
+    if (allRateLimited) finalErr.code = 'ALL_PROVIDERS_RATE_LIMITED';
+    throw finalErr;
+  }
 }
