@@ -19,7 +19,7 @@ Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` com
    ```powershell
    $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
    ```
-   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `24 passed (24)` test files, `81 passed (81)` tests.
+   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `24 passed (24)` test files, `87 passed (87)` tests.
 4. For live DB / LLM checks (from a network whose DNS allows `*.neon.tech`):
    - `npm run migrate` (idempotent SQL migration check)
    - `npm run models:check` (checks `config/llm.json` model IDs against provider `/models`)
@@ -55,13 +55,13 @@ Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` com
 
 Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<issue-short-name>`) off `main`:
 
-### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification (In Progress on `https://phage-dev.infriqa.ai/`)
-- **Context:** `Dockerfile` (`mcr.microsoft.com/playwright:v1.65.2-noble`), `.dockerignore`, `/healthz`, `ACCESS_PASSCODE`, `rateLimitRuns`, and `ssrf.js` are built and CI-tested (`docker build -t phage:ci .`). The app is now deployed on Infriqa Managed hosting at `https://phage-dev.infriqa.ai/` and completed run `775f3317-110e-4931-9708-af7862580407` on `https://satvam.vercel.app`.
-- **Gap:** Infriqa Managed environment/secrets (`NODE_ENV`, `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` vs `DATABASE_URL`, `NVIDIA_API_KEYS`/`OPENROUTER_API_KEYS`/`GROQ_API_KEYS`, `ACCESS_PASSCODE`, `APP_SECRET`, `ALLOW_PRIVATE_TARGETS=0`, `ARTIFACTS_DIR` volume) and production smoke checks (`/healthz`, `401` passcode gate, long-lived SSE) still need full verification and `PG*` fallback support in `src/db/pool.js` (see `docs/DEBUG_OPTIMIZATION.md` Section 1).
+### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification (Code/Smoke Done; Secrets Panel Action Pending on `https://phage-dev.infriqa.ai/`)
+- **Context:** `Dockerfile` (`mcr.microsoft.com/playwright:v1.65.2-noble`), `.dockerignore`, `/healthz`, `ACCESS_PASSCODE`, `rateLimitRuns`, and `ssrf.js` are built and deployed on `https://phage-dev.infriqa.ai/`.
+- **Resolved Code & Smoke:** Added `PG*` fallback in `src/config.js` + `src/db/pool.js` (`1f52ca4`); verified `/healthz` (`200`), `/api/system/status` (`nvidia`/`openrouter`/`groq`), `/metrics`, `/api/runs/:id/report?format=json`, and 65s SSE persistence (`4` heartbeats); recorded notes & rollback steps in `docs/OPERATIONS_EVIDENCE.md`.
+- **Remaining Gap:** Set `ACCESS_PASSCODE` + `APP_SECRET` in Infriqa Secrets (currently `/api/auth/status` returns `enabled: false`) and attach a persistent volume to `ARTIFACTS_DIR=/app/data/artifacts` if supported, then tick the live-URL item in `docs/CHALLENGE.md`.
 - **Acceptance Criteria:**
-  - Verify Infriqa custom env vars (`NVIDIA_API_KEYS`, `OPENROUTER_API_KEYS`, `GROQ_API_KEYS`, `ACCESS_PASSCODE`, `APP_SECRET`, `ALLOW_PRIVATE_TARGETS=0`, `ARTIFACTS_DIR`) and `PG*` fallback in `src/db/pool.js`.
-  - Verify `https://phage-dev.infriqa.ai/`: `/healthz` returns `200`, unauthenticated `/api/runs` returns `401`, `/login.html` unlocks, long-lived SSE `/api/runs/:id/events` does not drop prematurely behind the host proxy, and a real Chromium QA run completes cleanly.
-  - Record live URL, Docker/Infriqa notes, and rollback steps in `docs/OPERATIONS_EVIDENCE.md` Section 5 and tick the live-URL item in `docs/CHALLENGE.md`.
+  - [x] Implement `PG*` fallback in `src/db/pool.js` + `src/config.js` and verify `/healthz`, LLM keys, `/metrics`, and >60s SSE on `https://phage-dev.infriqa.ai/`.
+  - [ ] Enable `ACCESS_PASSCODE` + `APP_SECRET` in Infriqa Secrets, re-verify `401` `/api/runs` & `/login.html` redirect, and tick the live-URL item in `docs/CHALLENGE.md`.
 
 ### Issue 2: Live Neon Postgres `npm run export:dataset` Verification (Resolved 2026-12-08)
 - **Context:** `src/export/dataset.js` (`exportDataset`) passes all offline unit/integration checks (`tests/export.test.js`) for `consent_training = true` gating, host-level `train`/`val` splits, `DATASET_CARD.md`, and second-pass PII/secret scrubbing.
@@ -112,35 +112,6 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
 
 ---
 
-## 4. Master Kickstart Prompt for Debugging & Optimization Phase
+## 4. Master Kickstart Prompt for Improvements Phase
 
-Paste this prompt into a fresh chat in `d:\phage`:
-
-```text
-You are taking over as lead developer of "Phage" (an AI QA engineer) entering the Debugging & Optimization phase. Phases 0–14 (plus 3.5) and Issues 2 & 4 are complete on `main`, and the app is live on Infriqa Managed hosting at `https://phage-dev.infriqa.ai/` (first live report `775f3317-110e-4931-9708-af7862580407` on `https://satvam.vercel.app` completed).
-
-1. Focused context load (read these before editing):
-   - `AGENTS.md`
-   - `docs/CODEBASE_MAP.md` (complete module, route, symbol, and pipeline map)
-   - `docs/DEBUG_OPTIMIZATION.md` (Infriqa env setup, observed live report bugs A–D, and optimization targets)
-   - `docs/HANDOFF.md` (remaining open issues: #1, #3, #5–#8)
-   - `docs/PROGRESS.md` and `docs/OPERATIONS_EVIDENCE.md`
-   - Never read or print `.env` secrets.
-
-2. Baseline verification (Windows PowerShell 5.1 uses `;`, not `&&`):
-   - `git fetch origin; git status; git checkout -b <fix-or-feat-branch> origin/main` (check `git log --oneline -8 origin/main`)
-   - Offline CI baseline: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
-     Confirm `24 passed (24)` test files and `82 passed (82)` tests.
-
-3. Strict rules:
-   - Follow `AGENTS.md`: never commit `.env`, `data/`, `reports/`, or `node_modules/`; never execute LLM-generated code; route all LLM calls through `src/llm/router.js`; pass all DB/log writes through `redact()`; never change `db/migrations/001_init.sql` (add numbered `002_*.sql` migrations if needed), `src/browser/actions.js`, or `web/styles/tokens.css` without asking first.
-   - Work on ONE focused bug, optimization, or issue at a time on a dedicated branch (`fix/<short-name>` or `feat/<short-name>`) off `origin/main` using Conventional Commits micro-commits (`<= ~150` lines), pushing every 1–3 commits and opening/updating a PR cleanly.
-
-4. Current debugging & optimization priorities (details in `docs/DEBUG_OPTIMIZATION.md`):
-   - Infriqa production config & `PG*` fallback (`src/db/pool.js` `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD`, `ACCESS_PASSCODE`, `ARTIFACTS_DIR`, SSE + `/healthz` checks on `https://phage-dev.infriqa.ai/`).
-   - Fix Bug A: Eliminate false `bad_test` failures caused by `<title>` assertions checked against body text (`prompts/planner.md`, `skills/assertion-writing.md`, or confirm before changing `src/browser/actions.js`).
-   - Fix Bug B & C: Deduplicate/group repeated passive findings across pages/runs and duplicate failure screenshot entries from triage reruns (`src/triage/triage.js`, `src/executor/run-test.js`, `src/report/build.js`).
-   - Remaining backlog: Issue 3 (live `vision_judge` + OpenRouter), Issue 5 (auto-wait on `ALL_PROVIDERS_RATE_LIMITED` + UI hydration), Issue 6 (CI `postgres:16`), Issue 7 (UI banner E2E + `docs/VIDEO_SCRIPT.md` video), Issue 8 (optional QLoRA).
-
-Wait for me to tell you which bug, optimization, or issue to start with before making edits.
-```
+See `docs/IMPROVEMENTS_PHASE.md` Section 3 for the full **Improvements Phase** kickstart prompt, report-driven analysis protocol (including Postgres diagnostics reconstruction when only `.md` reports are available), and the three core tracks (agent architecture simplification, multi-key API parallelism, and DB-backed optimization).
