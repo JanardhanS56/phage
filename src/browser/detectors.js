@@ -182,7 +182,10 @@ async function checkBrokenImages(page) {
   }));
 }
 
-async function checkDeadInternalLinks(page, { maxLinks = 30 } = {}) {
+async function checkDeadInternalLinks(
+  page,
+  { maxLinks = 30, linkConcurrency = 6, checkedLinks = null } = {},
+) {
   const pageUrl = page.url();
   const pageOrigin = safeOrigin(pageUrl);
   if (!pageOrigin) return [];
@@ -218,35 +221,55 @@ async function checkDeadInternalLinks(page, { maxLinks = 30 } = {}) {
     if (targets.length >= maxLinks) break;
   }
 
-  const findings = [];
-  for (const href of targets) {
-    try {
-      let res = await page.request.head(href, { timeout: 5_000 });
-      if (res.status() === 405 || res.status() === 501) {
-        res = await page.request.get(href, { timeout: 5_000 });
+  const cache = checkedLinks instanceof Map ? checkedLinks : null;
+  const slots = new Array(targets.length).fill(null);
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(Number(linkConcurrency) || 6, targets.length || 1));
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < targets.length) {
+        const idx = cursor;
+        cursor += 1;
+        const href = targets[idx];
+        let outcome = cache?.get(href) || null;
+        if (!outcome) {
+          try {
+            let res = await page.request.head(href, { timeout: 5_000 });
+            if (res.status() === 405 || res.status() === 501) {
+              res = await page.request.get(href, { timeout: 5_000 });
+            }
+            outcome = { status: res.status() };
+          } catch (err) {
+            outcome = { error: err?.message || String(err) };
+          }
+          cache?.set(href, outcome);
+        }
+
+        if (outcome.error) {
+          slots[idx] = {
+            kind: 'passive',
+            detector: 'dead_link',
+            severity: 'major',
+            title: `Dead internal link (unreachable): ${safePathname(href)}`,
+            explanation: `Internal link ${href} on ${pageUrl} failed: ${outcome.error}`,
+            pageUrl,
+          };
+        } else if (outcome.status >= 400) {
+          slots[idx] = {
+            kind: 'passive',
+            detector: 'dead_link',
+            severity: 'major',
+            title: `Dead internal link (${outcome.status}): ${safePathname(href)}`,
+            explanation: `Internal link ${href} on ${pageUrl} returned HTTP ${outcome.status}.`,
+            pageUrl,
+          };
+        }
       }
-      if (res.status() >= 400) {
-        findings.push({
-          kind: 'passive',
-          detector: 'dead_link',
-          severity: 'major',
-          title: `Dead internal link (${res.status()}): ${safePathname(href)}`,
-          explanation: `Internal link ${href} on ${pageUrl} returned HTTP ${res.status()}.`,
-          pageUrl,
-        });
-      }
-    } catch (err) {
-      findings.push({
-        kind: 'passive',
-        detector: 'dead_link',
-        severity: 'major',
-        title: `Dead internal link (unreachable): ${safePathname(href)}`,
-        explanation: `Internal link ${href} on ${pageUrl} failed: ${err?.message || err}`,
-        pageUrl,
-      });
-    }
-  }
-  return findings;
+    }),
+  );
+
+  return slots.filter(Boolean);
 }
 
 async function checkAccessibility(page) {

@@ -362,4 +362,44 @@ describe('Passive detectors & secret scanner', () => {
       await roleCtx.close();
     }
   });
+
+  it('reuses crawl-level scannedScriptUrls and checkedLinks caches without redundant fetches', async () => {
+    const roleCtx = await createRoleContext(browser, 'anonymous', {
+      allowPrivateTargets: true,
+      actionTimeoutMs: 5_000,
+    });
+
+    try {
+      const page = await roleCtx.newPage();
+      await page.goto(`${baseUrl}/defects.html`, { waitUntil: 'networkidle' });
+
+      let scriptFetches = 0;
+      const scannedScriptUrls = new Set();
+      const fetchScript = async (href) => {
+        scriptFetches += 1;
+        const res = await page.request.get(href, { timeout: 5_000 });
+        return res.ok() ? res.text() : null;
+      };
+
+      const { scanPageSecrets } = await import('../src/browser/secret-scan.js');
+      const firstSecrets = await scanPageSecrets(page, { scannedScriptUrls, fetchScript });
+      expect(firstSecrets.length).toBeGreaterThan(0);
+      expect(scriptFetches).toBeGreaterThan(0);
+
+      const prevFetches = scriptFetches;
+      await scanPageSecrets(page, { scannedScriptUrls, fetchScript });
+      expect(scriptFetches).toBe(prevFetches);
+
+      const checkedLinks = new Map();
+      const firstFindings = await collectFindings(page, {
+        checkedLinks,
+        scannedScriptUrls,
+        runAxe: false,
+      });
+      expect(checkedLinks.size).toBeGreaterThan(0);
+      expect(firstFindings.some((f) => f.detector === 'dead_link')).toBe(true);
+    } finally {
+      await roleCtx.close();
+    }
+  });
 });

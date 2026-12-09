@@ -187,6 +187,7 @@ export async function triageFailures({
   config = null,
   rerunFn = null,
   maxReruns = 2,
+  concurrency = 3,
   db = null,
   llmOptions = {},
   signal = null,
@@ -205,11 +206,11 @@ export async function triageFailures({
   const existingNormalized = existingDbRows.map(normalizeDbFinding);
   const existingKeys = new Set(existingNormalized.map(normalizeFindingKey));
 
-  const newFindings = [];
   const failedResults = (results || []).filter((r) => r && r.status === 'fail');
+  const triagedSlots = new Array(failedResults.length).fill(null);
 
-  for (const failRes of failedResults) {
-    if (signal?.aborted) break;
+  async function triageOne(failRes) {
+    if (signal?.aborted) return null;
     const tc = tcMap.get(failRes.testId) || tcMap.get(failRes.dbTestCaseId) || {
       id: failRes.testId,
       title: failRes.testId || 'Failed test',
@@ -259,7 +260,7 @@ export async function triageFailures({
     }
 
     if (passedOnRerun) {
-      newFindings.push({
+      return {
         testResultId: failRes.testResultId || null,
         kind: 'flaky',
         detector: 'rerun',
@@ -270,8 +271,7 @@ export async function triageFailures({
         pageUrl: latestFail?.evidence?.url || baseUrl || null,
         confidence: 0.9,
         verdictModel: null,
-      });
-      continue;
+      };
     }
 
     const triageInput = redact(
@@ -317,7 +317,7 @@ export async function triageFailures({
         ? ` Evidence: ${data.evidence.join('; ')}`
         : '';
 
-    newFindings.push({
+    return {
       testResultId: failRes.testResultId || null,
       kind: data.verdict,
       detector: 'assertion',
@@ -328,8 +328,22 @@ export async function triageFailures({
       pageUrl: latestFail?.evidence?.url || failRes.evidence?.url || baseUrl || null,
       confidence: data.confidence,
       verdictModel: llmRes.model || null,
-    });
+    };
   }
+
+  const workerCount = Math.max(1, Math.min(Number(concurrency) || 3, failedResults.length || 1));
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < failedResults.length) {
+        if (signal?.aborted) break;
+        const idx = cursor;
+        cursor += 1;
+        triagedSlots[idx] = await triageOne(failedResults[idx]);
+      }
+    }),
+  );
+  const newFindings = triagedSlots.filter(Boolean);
 
   const normalizedPassive = (passiveFindings || []).map((p) => ({
     kind: p.kind || 'passive',

@@ -154,19 +154,25 @@ async function invokeChat({
   jsonMode,
   faultRate,
   random,
+  signal,
 }) {
   maybeInjectFault(faultRate, random);
   const params = { model, messages, temperature };
   if (jsonMode !== false) {
     params.response_format = { type: 'json_object' };
   }
+  const reqOpts = signal ? { signal } : undefined;
   try {
-    return await client.chat.completions.create(params);
+    return await client.chat.completions.create(params, reqOpts);
   } catch (err) {
-    // Some OpenAI-compatible endpoints reject response_format on specific models.
-    if (params.response_format && err?.status === 400 && /response_format/i.test(String(err?.message || ''))) {
+    // Some OpenAI-compatible endpoints (including Groq json_validate_failed) reject response_format on 400.
+    if (
+      params.response_format &&
+      err?.status === 400 &&
+      /response_format|validate json|json_validate_failed/i.test(String(err?.message || ''))
+    ) {
       delete params.response_format;
-      return client.chat.completions.create(params);
+      return client.chat.completions.create(params, reqOpts);
     }
     throw err;
   }
@@ -452,7 +458,8 @@ export async function complete(options) {
           }
 
           checkBudget(runId, budgetLimits);
-          const client = clientFactory(provider, keyInfo.key, { llmConfig: llmCfg });
+          const tierTimeoutMs = llmCfg.timeouts?.[activeTier] ?? (activeTier === 'vision' ? 60_000 : 25_000);
+          const client = clientFactory(provider, keyInfo.key, { llmConfig: llmCfg, timeoutMs: tierTimeoutMs });
           const messages = buildChatMessages({ system: effectiveSystem, user, images });
           const startMs = now();
 
@@ -465,6 +472,7 @@ export async function complete(options) {
               jsonMode,
               faultRate,
               random,
+              signal,
             });
             const latencyMs = Math.max(0, now() - startMs);
             recordCircuitSuccess(provider);
@@ -492,6 +500,7 @@ export async function complete(options) {
                 jsonMode,
                 faultRate,
                 random,
+                signal,
               });
               const repairUsage = extractUsage(repairCompletion);
               recordUsage(runId, repairUsage);

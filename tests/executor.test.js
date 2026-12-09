@@ -10,6 +10,7 @@ import { runTestCase, runTestSuite } from '../src/executor/run-test.js';
 import { resetBudget } from '../src/llm/budget.js';
 import { resetMemoryCache } from '../src/llm/cache.js';
 import { createKeyPool } from '../src/llm/keypool.js';
+import { loadLlmConfig } from '../src/llm/providers.js';
 import { resetCircuitBreakers } from '../src/llm/router.js';
 import { resetEventState } from '../src/orchestrator/events.js';
 import { executeRun, resetRunState } from '../src/orchestrator/run.js';
@@ -383,9 +384,10 @@ describe('Phase 9 – Executor, healer, operator, and replay', () => {
       config: { allowPrivateTargets: true, artifactsDir: tmpDir, viewportWidth: 1366, viewportHeight: 768 },
     });
 
+    const llmCfg = loadLlmConfig();
     expect(res.status).toBe('pass');
-    expect(seenTiers.slice(0, 2)).toEqual(['openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
-    expect(seenTiers[2]).toBe('nvidia/nemotron-3.5-super-vl-120b-a12b');
+    expect(seenTiers.slice(0, 2)).toEqual([llmCfg.tiers.fast[0].model, llmCfg.tiers.fast[0].model]);
+    expect(seenTiers[2]).toBe(llmCfg.tiers.smart[0].model);
     expect(res.steps[1]).toMatchObject({ action: 'click', target: { by: 'role', value: 'button', name: 'Proceed' } });
     expect(db.testCases[0].steps[1].target).toEqual({ by: 'role', value: 'button', name: 'Proceed' });
   });
