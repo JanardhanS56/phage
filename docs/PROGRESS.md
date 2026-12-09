@@ -191,3 +191,9 @@ Agent: append one entry per completed phase.
 - How to run: `npm run migrate` (against Postgres) and `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `96` tests passing offline).
 - New dependencies: None.
 - Known gaps: None for Tracks 1–3; remaining backlog items (`ACCESS_PASSCODE` on Infriqa, Issues 6–8) are tracked in `docs/HANDOFF.md`.
+
+## Report Clarity & Noise Suppression (2026-12-09)
+- Done: Suppressed redundant generic `"Failed to load resource: ... status of 4xx/5xx"` `console_error` duplicates in `dedupeFindings` (`src/triage/triage.js`), isolated HTTP `429` responses under `detector: 'rate_limit'` (`info`) in `src/browser/detectors.js`, stripped Playwright `Call log:` traces from `dead_link` explanations, widened `router.js` (`invokeChat`) `400` JSON fallback regex to include `Failed to generate JSON`, and restructured Markdown (`src/report/templates/markdown.js`), HTML (`src/report/templates/html.js`), and UI (`web/report.html`, `web/js/report.js`) reports via `categorizeFindings` (`src/report/build.js`) into **Website Bugs**, **Accessibility Issues**, and **Test & Agent Diagnostics** (collapsed in HTML/UI). Added regression coverage in `tests/triage-report.test.js` and `tests/llm.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `97` tests passing offline).
+- New dependencies: None.
+- Known gaps: Redeploy `main` to `https://phage-dev.infriqa.ai/` so live runs pick up Tracks 1–3 + report clarity fixes.
