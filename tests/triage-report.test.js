@@ -195,6 +195,42 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(db.events.filter((e) => e.type === 'finding')).toHaveLength(3);
   });
 
+  it('skips redundant 3rd rerun when attempt 2 repeats an identical deterministic assertion/locator failure', async () => {
+    const runId = '50000000-0000-4000-8000-000000000099';
+    const db = createReportMockDb(runId);
+    const rerunAttempts = new Map();
+    const res = await triageFailures({
+      runId,
+      results: [
+        {
+          testId: 'T1',
+          dbTestCaseId: 'tc-1',
+          testResultId: 'tr-1',
+          status: 'fail',
+          failedStep: 1,
+          error: 'Text assertion failed: expected contains "Publish", got "Dashboard"',
+          evidence: { url: 'https://app.example.test/preview' },
+        },
+      ],
+      testCases: [{ id: 'T1', dbId: 'tc-1', requirementId: 'R1', title: 'Preview publish check', steps: [] }],
+      requirements: [{ id: 'R1', text: 'Preview renders Publish button', source: 'spec' }],
+      rerunFn: async (tc) => {
+        rerunAttempts.set(tc.id, (rerunAttempts.get(tc.id) || 0) + 1);
+        return {
+          status: 'fail',
+          failedStep: 1,
+          error: 'Text assertion failed: expected contains "Publish", got "Dashboard"',
+          evidence: { url: 'https://app.example.test/preview' },
+        };
+      },
+      db,
+      llmOptions: { mock: true },
+    });
+
+    expect(rerunAttempts.get('T1')).toBe(1);
+    expect(res.counts.appBug).toBe(1);
+  });
+
   it('groups repeated site-wide passive findings across pages and report assembly without merging distinct rules (Bug B)', async () => {
     const grouped = dedupeFindings([
       {
