@@ -185,3 +185,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `94` tests passing offline).
 - New dependencies: None.
 - Known gaps: Track 3 (Postgres-backed state/spec deduplication and DB optimizations) remains next.
+
+## Improvements Track 3 – Postgres simplification, indexing, and state cleanup (2026-12-09)
+- Done: Added additive migration `db/migrations/002_track3_indexes_and_site_controls.sql` (indexes for `specs(run_id)`, `artifacts(run_id, created_at)`, `test_results(test_case_id, attempt)`, `runs(created_at DESC)`, `llm_calls(created_at DESC)`, partial `agent_events(type)` for errors/warnings, plus `controls` and `links` JSONB columns on `site_pages`). Updated `upsertSitePage` and added `listRecentEvents` (`ORDER BY seq DESC LIMIT $2`) in `src/db/repo.js`, wired `controls`/`links` persistence in `crawlSite` (`src/explorer/crawl.js`), skipped inserting empty `0`-requirement `specs` rows in `ingestAndSaveSpecs` (`src/spec/ingest.js`), switched `restoreRunLiveOverlays` (`src/server/routes.js`) to `listRecentEvents`, and forwarded preloaded `run` into `assembleReportData` (`src/report/build.js`) to avoid duplicate `runs` queries. Added unit/API coverage in `tests/db.test.js`, `tests/spec.test.js`, and `tests/server.test.js`, and verified `npm run migrate` against Neon Postgres.
+- How to run: `npm run migrate` (against Postgres) and `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `96` tests passing offline).
+- New dependencies: None.
+- Known gaps: None for Tracks 1–3; remaining backlog items (`ACCESS_PASSCODE` on Infriqa, Issues 6–8) are tracked in `docs/HANDOFF.md`.
