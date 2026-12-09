@@ -361,6 +361,7 @@ export async function executeRun(
           runId,
           maxPages,
           noPassive: Boolean(run.config?.noPassive),
+          captureInitialScreenshot: true,
           vault,
           guards,
           db,
@@ -380,14 +381,16 @@ export async function executeRun(
 
       throwIfAborted(signal);
 
-      const obs = await captureInitialObservation({
-        browser,
-        url: run.url,
-        runId,
-        config,
-        db,
-        storageState: roleStorageStates.get('user'),
-      });
+      const obs =
+        crawl.initialObservation ||
+        (await captureInitialObservation({
+          browser,
+          url: run.url,
+          runId,
+          config,
+          db,
+          storageState: roleStorageStates.get('user'),
+        }));
 
       const siteMap = await buildSiteMap(crawl.pages, {
         runId,

@@ -173,3 +173,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
 - New dependencies: None.
 - Known gaps: See `docs/HANDOFF.md` for remaining items (Infriqa `ACCESS_PASSCODE` enablement, Issues 6–8) and `docs/IMPROVEMENTS_PHASE.md` for Improvements Phase tracks.
+
+## Improvements Track 1 – Agent architecture & signal quality (2026-12-09)
+- Done: Preserved `ariaSnapshot`, `controls`, and `links` through `buildSiteMap` (`src/explorer/sitemap.js`) into `compactSiteMapForPlanner` (`src/planner/plan.js`) and updated `INFER_PROMPT` to cover observed controls/links; extracted standalone `<input>`/`<select>`/`<textarea>` controls outside `<form>` plus `buildPageControls` in `src/explorer/crawl.js`; added SPA `networkidle`/loading-state settle, crashed-page recovery (`openCrawlPage`), and initial `screenshot-1` capture reuse in `crawlSite` + `executeRun` (`src/orchestrator/run.js`); skipped redundant 3rd triage reruns on identical deterministic locator/assertion failures (`isDeterministicRepeatFailure` in `src/triage/triage.js`). Added unit/integration coverage in `tests/explorer.test.js`, `tests/planner.test.js`, and `tests/triage-report.test.js`. Verified live (`LLM_MOCK=0`, `DATABASE_URL=' '`) on `https://personalportfolio-ochre-iota.vercel.app/`: `/create` now detects `1` standalone SPA form + `26` controls, inferring `20` requirements and `8/8` valid tests (`0` dropped) vs `3` requirements / `2` tests previously.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `90` tests passing offline).
+- New dependencies: None.
+- Known gaps: Track 2 (multi-provider/key parallelism, `config/llm.json` tier latency tuning, crawl bundle caching) and Track 3 (Postgres state/spec deduplication) remain for next branches.

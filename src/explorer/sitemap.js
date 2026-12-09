@@ -25,6 +25,9 @@ export async function buildSiteMap(pages = [], options = {}) {
     requiresAuth: Boolean(p.requiresAuth),
     formsCount: Array.isArray(p.forms) ? p.forms.length : 0,
     linksCount: Array.isArray(p.links) ? p.links.length : 0,
+    ...(p.ariaSnapshot ? { ariaSnapshot: String(p.ariaSnapshot).slice(0, 1200) } : {}),
+    ...(Array.isArray(p.controls) && p.controls.length > 0 ? { controls: p.controls.slice(0, 40) } : {}),
+    ...(Array.isArray(p.links) && p.links.length > 0 ? { links: p.links.slice(0, 20) } : {}),
   }));
 
   const forms = (pages || []).flatMap((p) =>
@@ -45,13 +48,21 @@ export async function buildSiteMap(pages = [], options = {}) {
 
   let llmSummary = null;
   if (options.summarize !== false && compactPages.length > 0) {
+    const summaryInputPages = compactPages.map((p) => ({
+      url: p.url,
+      title: p.title,
+      requiresAuth: p.requiresAuth,
+      formsCount: p.formsCount,
+      linksCount: p.linksCount,
+      ...(p.controls ? { controls: p.controls.slice(0, 15) } : {}),
+    }));
     const res = await complete({
       runId: options.runId,
       role: 'explorer',
       tier: 'fast',
       system:
         'Summarize this crawled website map as JSON only: {"summary":"...","keyFlows":["..."],"authAreas":["..."]}. Be concise.',
-      user: JSON.stringify({ pages: compactPages, forms, authWalls }),
+      user: JSON.stringify({ pages: summaryInputPages, forms, authWalls }),
       schema: SiteMapSummarySchema,
       db: options.db,
       ...(options.llmOptions || {}),

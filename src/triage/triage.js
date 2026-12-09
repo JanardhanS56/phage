@@ -35,6 +35,17 @@ function loadTriagePrompt() {
 
 const SEVERITY_RANK = { critical: 0, major: 1, minor: 2, info: 3 };
 const OBSERVED_SUFFIX_RE = /\s*\(Observed\s+(?:\d+×\s+)?(?:across|on)\s+[^)]+\)\.?$/;
+const DETERMINISTIC_FAILURE_RE =
+  /Unable to locate element|locator failed|Exact locator not found|Text assertion failed|URL assertion failed|Count assertion failed/i;
+
+function isDeterministicRepeatFailure(firstFail, rerunOut) {
+  if (!firstFail || !rerunOut || rerunOut.status !== 'fail') return false;
+  if (firstFail.failedStep === undefined || firstFail.failedStep === null) return false;
+  if (firstFail.failedStep !== rerunOut.failedStep) return false;
+  const e1 = String(firstFail.error || '').replace(/\s+/g, ' ').trim();
+  const e2 = String(rerunOut.error || '').replace(/\s+/g, ' ').trim();
+  return Boolean(e1 && e1 === e2 && DETERMINISTIC_FAILURE_RE.test(e1));
+}
 
 function stripQueryForKey(title) {
   return String(title || '').replace(/(\/[^\s?)]+)\?[^\s)]+/g, '$1');
@@ -242,6 +253,9 @@ export async function triageFailures({
         break;
       }
       if (rerunOut) latestFail = rerunOut;
+      if (isDeterministicRepeatFailure(failRes, rerunOut)) {
+        break;
+      }
     }
 
     if (passedOnRerun) {
