@@ -10,7 +10,7 @@
   <body>
     <div id="app-header"></div>
 
-    <main class="page-shell stack">
+    <main id="main-content" class="page-shell stack" tabindex="-1">
       <div id="report-error" class="banner hidden" role="alert"></div>
 
       <section class="run-bar" aria-label="Report summary header">
@@ -65,7 +65,7 @@
 
       <section class="card" aria-label="Requirement coverage">
         <h2 class="card-title">Requirement Coverage</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table class="table">
             <thead>
               <tr>
@@ -86,7 +86,7 @@
 
       <section class="card" aria-label="Test results">
         <h2 class="card-title">Test Cases &amp; Results</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table class="table">
             <thead>
               <tr>

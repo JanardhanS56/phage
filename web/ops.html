@@ -10,7 +10,7 @@
   <body>
     <div id="app-header"></div>
 
-    <main class="page-shell stack">
+    <main id="main-content" class="page-shell stack" tabindex="-1">
       <div class="page-header">
         <div>
           <h1 class="page-title">Ops &amp; Reliability</h1>
@@ -56,7 +56,7 @@
 
       <section class="card" aria-label="LLM calls by provider, model, and key alias">
         <h2 class="card-title">LLM Usage by Provider / Model / Key Alias</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table class="table">
             <thead>
               <tr>
@@ -79,7 +79,7 @@
       <div class="grid-new-run">
         <section class="card" aria-label="Runs per day">
           <h2 class="card-title">Runs per Day</h2>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="table">
               <thead><tr><th>Date</th><th>Runs</th></tr></thead>
               <tbody id="ops-daily-tbody">
@@ -91,7 +91,7 @@
 
         <section class="card" aria-label="Recent runs diagnostics">
           <h2 class="card-title">Recent Runs &amp; Diagnostics</h2>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="table">
               <thead><tr><th>Status</th><th>Mode</th><th>Created</th><th>Bundle</th></tr></thead>
               <tbody id="ops-runs-tbody">

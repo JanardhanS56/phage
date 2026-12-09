@@ -197,3 +197,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `97` tests passing offline).
 - New dependencies: None.
 - Known gaps: Redeploy `main` to `https://phage-dev.infriqa.ai/` so live runs pick up Tracks 1–3 + report clarity fixes.
+
+## Frontend Design System, Responsive Layout, and UX Polish (2026-12-09)
+- Done: Applied mobile-first responsive CSS (`web/styles/app.css`) with formalized spacing/typography/touch-target (`44px`) design-system variables strictly reusing `web/styles/tokens.css`, added `640px` tablet and `960px` desktop breakpoints, collapsible mobile header navigation (`#nav-toggle-btn` / `#primary-nav` in `web/js/common.js`), skip-to-content landmarks (`#main-content`) across all UI pages, keyboard-focusable `.table-wrap` regions (`tabindex="0"`) in `web/history.html`, `web/ops.html`, and `web/report.html`, inline URL validation and uploaded spec file summary in `web/index.html` / `web/js/new-run.js`, `Escape`-to-close modal support in `web/js/run.js`, and client-side URL/status filtering in `web/history.html` / `web/js/history.js`. Added Playwright + `@axe-core/playwright` coverage across mobile (`375x812`) and desktop (`1366x768`) viewports in `tests/frontend-ux.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`25` test files, `100` tests passing offline).
+- New dependencies: None.
+- Known gaps: None.
