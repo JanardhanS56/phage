@@ -1,8 +1,6 @@
 # Phage – Debugging & Optimization Phase Guide
 
-Phases `0`–`14` (plus `3.5`), Backlog Issues `2`, `3`, `4`, `5` (plus Issue `1` code/smoke), and Debugging Bugs `A`–`E` are complete on `main` (`24` test files / `87` tests passing offline). See `docs/IMPROVEMENTS_PHASE.md` for the next phase.
-
-We are now in the **Debugging & Optimization Phase**: hardening production config, eliminating false `bad_test` / noisy duplicate findings, improving runtime latency/resilience, and finishing remaining submission checks.
+Phases `0`–`14` (plus `3.5`), Backlog Issues `2`–`5` (plus Issue `1` code/smoke), Debugging Bugs `A`–`E`, **Improvements Tracks 1–3**, **Report Clarity & Noise Suppression**, and **Frontend Design System & UX Polish** are complete on `main` (`25` test files / `100` tests passing offline). See `docs/IMPROVEMENTS_PHASE.md` and `docs/HANDOFF.md` for tomorrow's live-testing & optimization pickup checklist.
 
 ---
 
@@ -43,17 +41,16 @@ Set these via `+ Add custom variable` (do **not** commit values to git):
 - **Fix Applied**: Added `vitest.config.js` (`testTimeout: 45_000`, `hookTimeout: 30_000`, `maxWorkers: 2`) and updated Playwright test/hook timeouts and replay polling caps across `tests/*.test.js`; `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` passes `24/24` files (`87/87` tests).
 
 ### Remaining Open Backlog (from `docs/HANDOFF.md`)
-- **Issue 3**: Live `vision_judge` (`parseImageMockup`) + `openrouter` chat completion smoke test (`docs/OPERATIONS_EVIDENCE.md`).
-- **Issue 5**: Bounded auto-wait-and-retry for `ALL_PROVIDERS_RATE_LIMITED` in `src/llm/router.js` + reload banner hydration in `web/js/run.js`.
+- **Issue 1 (Redeploy + Secrets)**: Set `NODE_ENV`, `PORT`, `PG*` / `DATABASE_URL`, `ACCESS_PASSCODE`, and `APP_SECRET` on Infriqa and redeploy latest `main` (`70b2bb4`+).
 - **Issue 6**: Add `postgres:16` service container (`TEST_DATABASE_URL`) to `.github/workflows/ci.yml`.
-- **Issue 7**: Playwright E2E coverage for `#system-banner` (`/`) and `RATE_LIMITED` (`/run.html`), plus recording `docs/VIDEO_SCRIPT.md` walkthrough video and ticking `docs/CHALLENGE.md`.
+- **Issue 7**: Add Playwright E2E coverage for `RATE_LIMITED` waiting UI on `/run.html` (`#system-banner` is now covered in `tests/frontend-ux.test.js`), plus record `docs/VIDEO_SCRIPT.md` walkthrough video and tick `docs/CHALLENGE.md`.
 - **Issue 8**: Optional QLoRA fine-tuning validation on `data/export-live`.
 
 ---
 
 ## 3. Verification & Strict Rules
 
-- **Offline CI suite**: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`24` files, `82` tests).
+- **Offline CI suite**: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`25` files, `100` tests).
 - **Live DB / LLM checks**: `npm run migrate`, `npm run models:check`, `npm run llm:ping`, `node src/eval/aggregate.js`.
 - **Protected files (ask user before changing)**: `db/migrations/001_init.sql` (add `002_*.sql` instead), `src/browser/actions.js`, `web/styles/tokens.css`.
 - **Security**: Never read/print/commit `.env`, `data/`, `reports/`, or `node_modules/`. Always route LLM calls via `src/llm/router.js` and DB/log writes via `redact()`.

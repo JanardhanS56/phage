@@ -1,8 +1,8 @@
 # Phage – Improvements Phase Guide
 
-All initial build phases (`0`–`14` + `3.5`), Backlog Issues (`2`, `3`, `4`, `5`, and Issue `1` code/smoke), and Debugging & Optimization Bugs (`A`–`E`) are complete on `main` (`24` test files / `87` tests passing offline via `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`).
+All initial build phases (`0`–`14` + `3.5`), Backlog Issues (`2`, `3`, `4`, `5`, and Issue `1` code/smoke), Debugging & Optimization Bugs (`A`–`E`), **Improvements Tracks 1–3**, **Report Clarity & Noise Suppression**, and **Frontend Design System & UX Polish** are complete on `main` (`25` test files / `100` tests passing offline via `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`).
 
-The project is now entering the **Improvements Phase**: analyzing real `.md` QA reports from small-to-medium websites, simplifying agent architecture, utilizing multiple LLM API keys to speed up runs, and leveraging Postgres to simplify overcomplicated runtime state.
+The project is ready for **Live Optimisation & Real-Time Website Verification**: deploying `main` to Infriqa (and running local `npm start` against real sites), collecting fresh `phage-report-*.md` / `phage-diagnostics-*.json` outputs, and targeting any remaining latency, accuracy, or reliability gaps.
 
 ---
 
@@ -22,55 +22,34 @@ Even when only a downloaded `phage-report-<id>.md` file is pasted in chat (witho
 
 ## 2. Core Optimization Tracks for This Phase
 
-### Track 1: Agent Architecture Simplification & Accuracy
-- **Explorer (`src/explorer/`)**: `crawlSite` (`crawl.js`), `authenticateRole` (`auth.js`), `buildSiteMap` (`sitemap.js`), `detectLoginWall` (`login-detect.js`). Look at crawl speed, SPA route discovery, form/control extraction, and compact site-map signal quality.
-- **Planner (`src/planner/`)**: `prompts/planner.md` (v4), `skills/*.md`, `generatePlan` (`plan.js`), `postprocess.js` (`sanitizeTitleTextAssertions`, `dedupeTests`, `capTestsByLimit`). Evaluate requirement quality in `exploratory_nospec` mode and valid test rate.
-- **Executor & Triage (`src/executor/`, `src/triage/`)**: `runTestSuite` (`run-test.js`), `locateElement` (`locate.js`), `healLocator` (`heal.js`), `runOperator` (`operator.js`), `triageFailures` (`triage.js`). Evaluate unnecessary locator timeouts, healer/operator token burn, and flaky rerun overhead.
+### Track 1: Agent Architecture Simplification & Accuracy (Completed `2026-12-09`)
+- **Explorer (`src/explorer/`)**: `crawlSite` (`crawl.js`), `authenticateRole` (`auth.js`), `buildSiteMap` (`sitemap.js`), `detectLoginWall` (`login-detect.js`). Preserved `ariaSnapshot`, `controls`, and `links` into `compactSiteMapForPlanner`, added standalone form/control extraction outside `<form>`, SPA loading settle, crashed-page recovery, and `screenshot-1` reuse.
+- **Planner (`src/planner/`)**: `prompts/planner.md` (v4), `skills/*.md`, `generatePlan` (`plan.js`), `postprocess.js` (`sanitizeTitleTextAssertions`, `dedupeTests`, `capTestsByLimit`). Improved `exploratory_nospec` inference coverage and validity.
+- **Executor & Triage (`src/executor/`, `src/triage/`, `src/report/`)**: Skipped redundant 3rd deterministic failure reruns (`isDeterministicRepeatFailure`), suppressed generic `"Failed to load resource: ... 4xx/5xx"` `console_error` duplicates, isolated HTTP `429` under `rate_limit` (`info`), stripped Playwright `Call log:` traces from `dead_link`, and grouped reports via `categorizeFindings` into **Website Bugs**, **Accessibility Issues**, and collapsed **Test & Agent Diagnostics**.
 
-### Track 2: Multi-Key & Multi-Provider Parallelism (Faster Runs)
-- **Key Pool & Router (`src/llm/keypool.js`, `src/llm/router.js`, `config/llm.json`)**:
-  - Support comma-separated multi-key pools (`NVIDIA_API_KEYS`, `OPENROUTER_API_KEYS`, `GROQ_API_KEYS`) with per-key RPM token buckets and round-robin selection.
-  - Inspect `llm_calls` latency and failure rates per `(provider, model, key_alias)` via `/api/ops/summary` or diagnostics to reorder/tune `config/llm.json` tiers (`fast`, `smart`, `vision`) and timeouts.
-- **Execution & Crawl Concurrency (`src/executor/run-test.js`, `src/server/queue.js`, `src/config.js`)**:
-  - `runTestSuite` currently runs with bounded concurrency (`2`) and `ACTION_DELAY_MS=300` (`src/browser/guards.js`), while `crawlSite` visits pages sequentially with `axe-core`, `checkDeadInternalLinks`, and `scanPageSecrets` per page.
-  - Evaluate safe parallelism (e.g., concurrent independent tests, non-blocking passive checks, shared JS bundle scan caching across pages in a crawl, faster `fast`-tier calls using multiple keys concurrently).
+### Track 2: Multi-Key & Multi-Provider Parallelism (Completed `2026-12-09`)
+- **Key Pool & Router (`src/llm/keypool.js`, `src/llm/router.js`, `src/llm/providers.js`, `config/llm.json`)**:
+  - Prioritized `groq/openai/gpt-oss-120b` on `smart` tier with per-tier timeouts (`fast: 30s`, `smart: 35s`, `vision: 60s`), `parseRetryAfterMs`, compact planner payloads (`<= 8k` TPM friendly), and `400` `json_validate_failed` / `Failed to generate JSON` fallback without `response_format`.
+- **Execution & Crawl Concurrency (`src/triage/triage.js`, `src/browser/`)**:
+  - Parallelized failure reruns & triage (`concurrency = 3`), parallelized `checkDeadInternalLinks` (`linkConcurrency = 6`), and added crawl-level `scannedScriptUrls` + `checkedLinks` caches.
 
-### Track 3: Database-Driven Simplification
-- **Shared DB / Cache Opportunities (`src/db/repo.js`, `src/llm/cache.js`, `db/migrations/`)**:
-  - Review where in-memory maps/state (`artifacts` on ephemeral disk, per-run JS bundle scans, duplicate `listEvents` scans, `run_id` diagnostics/report queries) can be simplified or persisted cleanly in Postgres.
-  - Add `db/migrations/002_*.sql` (never edit `001_init.sql`) only if new tables/columns/indexes measurably simplify the architecture (e.g. storing report JSON/screenshots metadata, site-level knowledge/crawl cache, or normalized finding metadata).
+### Track 3: Database-Driven Simplification (Completed `2026-12-09`)
+- **Schema & Query Efficiency (`db/migrations/002_track3_indexes_and_site_controls.sql`, `src/db/repo.js`, `src/spec/ingest.js`, `src/report/build.js`)**:
+  - Added performance indexes on `specs`, `artifacts`, `test_results`, `runs`, `llm_calls`, partial `agent_events`, plus `controls` / `links` JSONB columns on `site_pages`, `listRecentEvents` (`LIMIT`), skipping empty `0`-req `specs` rows, and reusing preloaded `run` in `assembleReportData`.
 
 ---
 
-## 3. Master Kickstart Prompt for the Improvements Phase
+## 3. Session Resume Prompt & Checklist (Tomorrow)
 
-Paste this prompt into a fresh chat in `d:\phage` (followed by your `.md` reports):
-
-```text
-You are taking over as lead developer of "Phage" (an AI QA engineer) entering the **Improvements Phase**. Phases 0–14 (plus 3.5), Backlog Issues 2/3/4/5 (+ Issue 1 code/smoke), and Debugging Bugs A–E are complete on `main`.
-
-1. Focused context load (read these before proposing or editing):
-   - `AGENTS.md` and `.agents/skills/phage-verify-and-triage/SKILL.md`
-   - `docs/CODEBASE_MAP.md`
-   - `docs/IMPROVEMENTS_PHASE.md`
-   - `docs/HANDOFF.md` and `docs/PROGRESS.md`
-   - Never read or print `.env` secrets.
-
-2. Baseline verification (Windows PowerShell 5.1 uses `;`, not `&&`):
-   - `git fetch origin; git status; git checkout -b <feat-or-fix-branch> origin/main`
-   - Offline CI baseline: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test`
-     Confirm `24 passed (24)` test files and `87 passed (87)` tests.
-
-3. Strict rules:
-   - Follow `AGENTS.md`: never commit `.env`, `data/`, `reports/`, or `node_modules/`; never execute LLM-generated code; route all LLM calls through `src/llm/router.js`; pass all DB/log writes through `redact()`; never edit `db/migrations/001_init.sql` (add numbered `002_*.sql` migrations if needed), `src/browser/actions.js`, or `web/styles/tokens.css` without asking first.
-   - Work on ONE focused improvement at a time on a dedicated branch off `origin/main` using Conventional Commits micro-commits (`<= ~150` lines), verify offline tests + live behavior before committing, and push a branch/PR as requested.
-
-4. Improvements Phase goals (details in `docs/IMPROVEMENTS_PHASE.md`):
-   - I will paste downloaded Markdown QA reports (`phage-report-*.md`) from testing small-to-medium websites (if needed, reconstruct full diagnostics from Postgres / `GET /api/runs/:id/diagnostics` using the Run ID in the report).
-   - Diagnose report weaknesses and propose concrete improvements across three tracks:
-     1. Simplifying and improving the core agent architecture (Explorer, Planner, Executor, Triage).
-     2. Better multi-key / multi-provider API usage and safe parallelism to make runs substantially faster.
-     3. Using Postgres cleanly to simplify complicated runtime state, caching, or duplicate work.
-
-Wait for me to paste the website QA report(s) and confirm which improvement to tackle first before editing any files.
-```
+1. Verify repo & offline tests (Windows PowerShell 5.1 uses `;`, not `&&`):
+   ```powershell
+   git fetch origin; git checkout main; git pull --no-rebase origin main; git status
+   $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
+   ```
+   Confirm `25 passed (25)` test files, `100 passed (100)` tests. Never commit `.env`, `website reports/`, local `.gitignore` tweaks, `data/`, `reports/`, or `node_modules/`.
+2. Check Infriqa live deployment & database:
+   - Ensure `NODE_ENV`, `PORT`, `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` (or `DATABASE_URL`), LLM keys, `ACCESS_PASSCODE`, and `APP_SECRET` are set in Infriqa Secrets, then redeploy `main` (`npm run migrate && npm start`).
+   - Optionally run live local UI (`npm start` -> `http://localhost:8080/`) or `npm run models:check` / `npm run migrate` against Neon before executing real-time website tests.
+3. For each live test run tomorrow:
+   - Run Phage against target website(s), inspect the new **Website Bugs / Accessibility Issues / Test & Agent Diagnostics** report layout (`phage-report-<id>.md`) + `GET /api/runs/<id>/diagnostics`, measure `planMs`, `llm_calls` errors/latency, and check mobile/desktop UI ergonomics (`web/`).
+   - Pick ONE focused optimization or bugfix per branch (`fix/<name>` / `feat/<name>`), verify tests + live run, commit in micro-commits (`<= ~150` lines), update `docs/PROGRESS.md`, and merge `--no-ff` to `main`.
