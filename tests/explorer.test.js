@@ -462,4 +462,43 @@ describe('Phase 7 – Explorer, login detection, ask_user, and auth', () => {
       await roleCtx.close();
     }
   }, 45_000);
+
+  it('waits for SPA Loading... hydration to settle and captures standalone controls outside <form>', async () => {
+    const spaServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html><head><title>SPA Create</title></head><body>
+        <div id="root"><div class="center-note">Loading…</div></div>
+        <script>
+          setTimeout(() => {
+            document.getElementById('root').innerHTML =
+              '<h1>Create Portfolio</h1>' +
+              '<label for="pname">Portfolio Name</label><input id="pname" type="text" required />' +
+              '<button type="button">Publish</button>';
+          }, 250);
+        </script>
+      </body></html>`);
+    });
+    await new Promise((resolve) => spaServer.listen(0, '127.0.0.1', resolve));
+    const port = spaServer.address().port;
+    const spaUrl = `http://127.0.0.1:${port}/`;
+
+    const roleCtx = await createRoleContext(browser, 'user', { allowPrivateTargets: true });
+    try {
+      const res = await crawlSite(roleCtx, spaUrl, {
+        maxPages: 2,
+        actionDelayMs: 0,
+        noPassive: true,
+        autoAuth: false,
+      });
+      expect(res.pages).toHaveLength(1);
+      expect(res.pages[0].ariaSnapshot).toContain('Create Portfolio');
+      expect(res.pages[0].controls.some((c) => c.role === 'button' && c.name === 'Publish')).toBe(true);
+      expect(res.pages[0].forms).toHaveLength(1);
+      expect(res.pages[0].forms[0].synthetic).toBe(true);
+      expect(res.pages[0].forms[0].fields[0].label).toBe('Portfolio Name');
+    } finally {
+      await roleCtx.close();
+      await new Promise((resolve) => spaServer.close(resolve));
+    }
+  }, 30_000);
 });

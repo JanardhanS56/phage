@@ -1,11 +1,11 @@
-import { createRoleContext } from '../browser/session.js';
+import { captureScreenshot, createRoleContext } from '../browser/session.js';
 import { attachDetectors, collectFindings } from '../browser/detectors.js';
 import { checkOrigin, createRunGuards, isDestructiveAction } from '../browser/guards.js';
 import { captureSnapshot } from '../browser/snapshot.js';
 import { createVault } from '../browser/vault.js';
 import { getConfig } from '../config.js';
 import { redact } from '../db/redact.js';
-import { insertFinding, upsertSitePage } from '../db/repo.js';
+import { insertArtifact, insertFinding, upsertSitePage } from '../db/repo.js';
 import { getRunVault, registerRunVault } from '../orchestrator/ask.js';
 import { classifyNavigationError, detectBotBlockSignals } from '../orchestrator/errors.js';
 import { emit } from '../orchestrator/events.js';
@@ -180,19 +180,29 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
     ownsRoleCtx = true;
   }
 
-  const page = await roleCtx.newPage();
+  let page = null;
+  let attached = null;
   let lastMainStatus = null;
-  page.on('response', (res) => {
-    try {
-      const req = res.request();
-      if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
-        lastMainStatus = res.status();
+
+  const openCrawlPage = async () => {
+    if (attached) attached.detach();
+    if (page && !page.isClosed()) await page.close().catch(() => {});
+    page = await roleCtx.newPage();
+    lastMainStatus = null;
+    page.on('response', (res) => {
+      try {
+        const req = res.request();
+        if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+          lastMainStatus = res.status();
+        }
+      } catch {
+        // ignore detached frame
       }
-    } catch {
-      // ignore detached frame
-    }
-  });
-  const attached = attachDetectors(page, { baseOrigin });
+    });
+    attached = attachDetectors(page, { baseOrigin });
+  };
+
+  await openCrawlPage();
 
   const startNorm = normalizeUrl(startUrl, startUrl, baseOrigin) || startUrl;
   const queue = [{ url: startNorm, depth: 0 }];
@@ -204,6 +214,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
   const authenticatedRoles = new Set();
   const authRole = options.authRole || 'user';
   let authAttempted = false;
+  let initialObservation = null;
 
   try {
     while (queue.length > 0 && visited.size < maxPages) {
@@ -222,9 +233,15 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       try {
         response = await page.goto(targetNorm, { waitUntil: 'domcontentloaded', timeout: 15_000 });
         await page.waitForLoadState('load', { timeout: 1000 }).catch(() => {});
+        await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {});
       } catch (err) {
+        const errText = err?.message || '';
+        const isPageCrash = /page crashed|target.*closed|browser has been closed/i.test(errText) || page.isClosed();
+        if (isPageCrash) {
+          await openCrawlPage().catch(() => {});
+        }
         const classified = classifyNavigationError(err, { url: targetNorm });
-        const msg = classified?.message || err?.message || `Failed to load ${targetNorm}`;
+        const msg = classified?.message || errText || `Failed to load ${targetNorm}`;
         if (runId && db) {
           await emit(
             runId,
@@ -246,6 +263,22 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       if (!checkOrigin(finalUrl, baseOrigin).allowed) continue;
 
       let snapshot = await captureSnapshot(page);
+      const excerptTrim = String(snapshot.textExcerpt || '').trim();
+      if (
+        snapshot.refs.length === 0 ||
+        /^(loading|please wait|initializing)[.…\s]*$/i.test(excerptTrim)
+      ) {
+        await page
+          .waitForFunction(
+            () => {
+              const t = (document.body?.innerText || '').trim();
+              return t.length > 20 && !/^(loading|please wait|initializing)[.…\s]*$/i.test(t);
+            },
+            { timeout: 2000 },
+          )
+          .catch(() => {});
+        snapshot = await captureSnapshot(page);
+      }
       let meta = await extractDomMetadata(page, baseOrigin);
       const statusCode = response?.status?.() ?? lastMainStatus;
 
@@ -357,6 +390,37 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       };
       pages.push(pageRecord);
 
+      if (options.captureInitialScreenshot && !initialObservation && runId && db) {
+        try {
+          const shot = await captureScreenshot(page, {
+            runId,
+            name: 'screenshot-1',
+            artifactsDir: cfg.artifactsDir,
+          });
+          const artifact = await insertArtifact(
+            { runId, kind: 'screenshot', path: shot.relativePath, bytes: shot.bytes },
+            db,
+          );
+          await emit(
+            runId,
+            {
+              type: 'observation',
+              role: 'explorer',
+              payload: {
+                url: finalUrl,
+                title: snapshot.title,
+                snapshotExcerpt: String(pageRecord.ariaSnapshot || '').slice(0, 2000),
+                ...(artifact?.id ? { artifactId: artifact.id, screenshotUrl: `/api/artifacts/${artifact.id}` } : {}),
+              },
+            },
+            { db },
+          );
+          initialObservation = { finalUrl, title: snapshot.title, artifact };
+        } catch {
+          // fallback to captureInitialObservation in orchestrator if screenshot fails
+        }
+      }
+
       if (db && runId) {
         await upsertSitePage(
           {
@@ -465,6 +529,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
     findings: groupedFindings,
     loginWalls,
     authenticatedRoles: [...authenticatedRoles],
+    initialObservation,
     stats: guards.getStats(),
   };
 }
