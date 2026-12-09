@@ -26,6 +26,7 @@ export const ICONS = {
   observation: svgIcon('<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" />'),
   llm: svgIcon('<rect x="5" y="5" width="14" height="14" rx="2" /><line x1="9" y1="9" x2="15" y2="9" /><line x1="9" y1="15" x2="13" y2="15" />'),
   info: svgIcon('<circle cx="12" cy="12" r="9" /><line x1="12" y1="11" x2="12" y2="16" /><circle cx="12" cy="8" r="0.6" fill="currentColor" />'),
+  menu: svgIcon('<line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />'),
 };
 
 export function escapeHtml(str) {
@@ -48,6 +49,7 @@ export function mountHeader(activePage) {
   const host = document.getElementById('app-header');
   if (!host) return;
   host.innerHTML = `
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="topbar">
       <a class="brand" href="/">
         ${PHAGE_LOGO_SVG}
@@ -56,7 +58,10 @@ export function mountHeader(activePage) {
           <div class="brand-sub">AI QA ENGINEER</div>
         </div>
       </a>
-      <nav class="nav" aria-label="Primary">
+      <button id="nav-toggle-btn" class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+        ${ICONS.menu}<span>Menu</span>
+      </button>
+      <nav id="primary-nav" class="nav" aria-label="Primary">
         <a class="nav-link" href="/" ${activePage === 'new' ? 'aria-current="page"' : ''}>New Run</a>
         <a class="nav-link" href="/history.html" ${activePage === 'history' ? 'aria-current="page"' : ''}>History</a>
         <a class="nav-link" href="/ops.html" ${activePage === 'ops' ? 'aria-current="page"' : ''}>Ops</a>
@@ -64,6 +69,16 @@ export function mountHeader(activePage) {
       </nav>
     </header>
   `;
+
+  const navToggleBtn = document.getElementById('nav-toggle-btn');
+  const primaryNav = document.getElementById('primary-nav');
+  if (navToggleBtn && primaryNav) {
+    navToggleBtn.addEventListener('click', () => {
+      const nextOpen = !primaryNav.classList.contains('is-open');
+      primaryNav.classList.toggle('is-open', nextOpen);
+      navToggleBtn.setAttribute('aria-expanded', String(nextOpen));
+    });
+  }
 
   const lockBtn = document.getElementById('lock-btn');
   if (lockBtn) {
