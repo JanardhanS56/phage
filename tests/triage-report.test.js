@@ -231,6 +231,44 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(res.counts.appBug).toBe(1);
   });
 
+  it('triages multiple failures concurrently while preserving finding order', async () => {
+    const runId = '50000000-0000-4000-8000-000000000100';
+    const db = createReportMockDb(runId);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const res = await triageFailures({
+      runId,
+      results: [
+        { testId: 'T1', dbTestCaseId: 'tc-1', testResultId: 'tr-1', status: 'fail', error: 'Err 1' },
+        { testId: 'T2', dbTestCaseId: 'tc-2', testResultId: 'tr-2', status: 'fail', error: 'Err 2' },
+        { testId: 'T3', dbTestCaseId: 'tc-3', testResultId: 'tr-3', status: 'fail', error: 'Err 3' },
+      ],
+      testCases: [
+        { id: 'T1', dbId: 'tc-1', requirementId: 'R1', title: 'Case 1', steps: [] },
+        { id: 'T2', dbId: 'tc-2', requirementId: 'R2', title: 'Case 2', steps: [] },
+        { id: 'T3', dbId: 'tc-3', requirementId: 'R3', title: 'Case 3', steps: [] },
+      ],
+      requirements: [
+        { id: 'R1', text: 'Req 1', source: 'spec' },
+        { id: 'R2', text: 'Req 2', source: 'spec' },
+        { id: 'R3', text: 'Req 3', source: 'spec' },
+      ],
+      concurrency: 3,
+      rerunFn: async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 25));
+        inFlight -= 1;
+        return { status: 'fail', failedStep: 0, error: 'Err', evidence: { url: 'https://app.example.test/' } };
+      },
+      db,
+      llmOptions: { mock: true },
+    });
+
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(res.newlyCreated.map((f) => f.requirementId)).toEqual(['R1', 'R2', 'R3']);
+  });
+
   it('groups repeated site-wide passive findings across pages and report assembly without merging distinct rules (Bug B)', async () => {
     const grouped = dedupeFindings([
       {
