@@ -544,4 +544,47 @@ describe('LLM router', () => {
     expect(output).not.toContain('nvapi_top_secret_123');
     expect(output).not.toContain('gsk_top_secret_456');
   });
+
+  it('forwards tier timeoutMs from llmConfig and AbortSignal to provider calls', async () => {
+    const db = createMockDb();
+    const keyPool = createKeyPool({
+      keysByProvider: { groq: ['gsk_timeout_test'] },
+      rpmByProvider: { groq: 10 },
+    });
+    const controller = new AbortController();
+    const observed = [];
+    const clientFactory = (provider, _key, opts) => ({
+      chat: {
+        completions: {
+          async create(_params, reqOpts) {
+            observed.push({ provider, timeoutMs: opts?.timeoutMs, hasSignal: Boolean(reqOpts?.signal) });
+            return {
+              choices: [{ message: { content: '{"ok": true, "msg": "fast"}' } }],
+              usage: { prompt_tokens: 5, completion_tokens: 5 },
+            };
+          },
+        },
+      },
+    });
+
+    const res = await complete({
+      role: 'operator',
+      user: 'Check timeout',
+      schema: SimpleSchema,
+      llmConfig: {
+        ...TEST_LLM_CONFIG,
+        timeouts: { fast: 12_345, smart: 23_456 },
+      },
+      keyPool,
+      clientFactory,
+      signal: controller.signal,
+      db,
+      mock: false,
+      skipCache: true,
+      faultRate: 0,
+    });
+
+    expect(res.data).toEqual({ ok: true, msg: 'fast' });
+    expect(observed).toEqual([{ provider: 'groq', timeoutMs: 12_345, hasSignal: true }]);
+  });
 });

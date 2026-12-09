@@ -24,8 +24,8 @@
       { "provider": "nvidia", "model": "nvidia/nemotron-3.5-lightning-30b-a3b" }
     ],
     "smart": [
-      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" },
       { "provider": "groq", "model": "openai/gpt-oss-120b" },
+      { "provider": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b" },
       { "provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free" }
     ],
     "vision": [
@@ -33,6 +33,7 @@
       { "provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free" }
     ]
   },
+  "timeouts": { "fast": 20000, "smart": 25000, "vision": 60000 },
   "roles": {
     "spec_normalizer": "fast",
     "explorer": "fast",

@@ -57,7 +57,7 @@ export function createProviderClient(provider, apiKey, options = {}) {
   const clientOpts = {
     apiKey,
     baseURL: providerCfg.baseUrl,
-    timeout: options.timeoutMs ?? 60_000,
+    timeout: options.timeoutMs ?? 25_000,
     maxRetries: options.maxRetries ?? 0,
   };
   if (provider === 'openrouter') {
