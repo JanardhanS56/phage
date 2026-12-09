@@ -167,6 +167,21 @@ describe('db/migrate', () => {
 
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
+
+  it('applies real 002_track3_indexes_and_site_controls.sql after 001_init.sql', async () => {
+    const db = createMockDb({
+      onQuery: (sql) => {
+        if (sql.includes('SELECT filename FROM schema_migrations')) {
+          return { rows: [{ filename: '001_init.sql' }] };
+        }
+        return { rows: [] };
+      },
+    });
+    const res = await migrate({ pool: db });
+    expect(res.applied).toEqual(['002_track3_indexes_and_site_controls.sql']);
+    expect(res.skipped).toEqual(['001_init.sql']);
+    expect(db.calls.some((c) => c.sql.includes('idx_specs_run_id'))).toBe(true);
+  });
 });
 
 describe('db/repo', () => {
