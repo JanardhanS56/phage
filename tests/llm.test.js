@@ -589,7 +589,7 @@ describe('LLM router', () => {
     expect(observed).toEqual([{ provider: 'groq', timeoutMs: 12_345, hasSignal: true }]);
   });
 
-  it('retries without response_format when provider returns 400 Failed to validate JSON', async () => {
+  it('retries without response_format when provider returns 400 Failed to validate/generate JSON', async () => {
     const db = createMockDb();
     const keyPool = createKeyPool({
       keysByProvider: { groq: ['gsk_json_fallback'] },
@@ -602,7 +602,7 @@ describe('LLM router', () => {
           async create(params) {
             seenResponseFormats.push(Boolean(params.response_format));
             if (params.response_format) {
-              const err = new Error('400 Failed to validate JSON. Please adjust your prompt.');
+              const err = new Error('400 Failed to generate JSON. Please adjust your prompt.');
               err.status = 400;
               throw err;
             }

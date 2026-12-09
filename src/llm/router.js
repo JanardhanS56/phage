@@ -169,7 +169,7 @@ async function invokeChat({
     if (
       params.response_format &&
       err?.status === 400 &&
-      /response_format|validate json|json_validate_failed/i.test(String(err?.message || ''))
+      /response_format|(?:validate|generate) json|json_validate_failed/i.test(String(err?.message || ''))
     ) {
       delete params.response_format;
       return client.chat.completions.create(params, reqOpts);
