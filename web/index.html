@@ -31,10 +31,12 @@
               name="url"
               type="url"
               required
+              aria-describedby="url-hint url-error"
               placeholder="https://example.com"
               autocomplete="url"
             />
-            <p class="hint">Must be an http:// or https:// site you are authorized to test.</p>
+            <p id="url-hint" class="hint">Must be an http:// or https:// site you are authorized to test.</p>
+            <p id="url-error" class="inline-error hidden" role="alert"></p>
           </div>
 
           <div class="field">
@@ -56,8 +58,10 @@
                 name="specFiles"
                 type="file"
                 multiple
+                aria-describedby="spec-files-summary"
                 accept=".md,.txt,.feature,.pdf,.docx,.json,.yaml,.yml,.csv,.xlsx,.png,.jpg,.jpeg,.webp,.gif"
               />
+              <p id="spec-files-summary" class="hint mono" aria-live="polite"></p>
             </div>
 
             <div class="field">

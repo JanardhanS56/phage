@@ -367,6 +367,12 @@ openAskBtn.addEventListener('click', () => {
 
 askDismissBtn.addEventListener('click', () => closeAskModal({ clearPinned: false }));
 
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !askModalEl.classList.contains('hidden')) {
+    closeAskModal({ clearPinned: false });
+  }
+});
+
 askFormEl.addEventListener('submit', async (event) => {
   event.preventDefault();
   const formData = new FormData(askFormEl);

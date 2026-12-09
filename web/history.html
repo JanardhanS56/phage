@@ -25,7 +25,24 @@
 
       <div id="history-error" class="banner hidden" role="alert"></div>
 
-      <section class="card">
+      <section class="card" aria-label="Past runs">
+        <div class="filter-bar">
+          <input
+            id="history-search"
+            class="input"
+            type="search"
+            placeholder="Filter by URL or mode..."
+            aria-label="Filter runs by URL or mode"
+          />
+          <select id="history-status" class="input input-sm" aria-label="Filter runs by status">
+            <option value="">All statuses</option>
+            <option value="done">done</option>
+            <option value="running">running</option>
+            <option value="waiting_user">waiting_user</option>
+            <option value="failed">failed</option>
+            <option value="cancelled">cancelled</option>
+          </select>
+        </div>
         <div class="table-wrap">
           <table class="table">
             <thead>

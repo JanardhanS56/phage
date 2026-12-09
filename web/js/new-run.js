@@ -7,6 +7,9 @@ const systemBanner = document.getElementById('system-banner');
 const errorBox = document.getElementById('form-error');
 const submitBtn = document.getElementById('submit-btn');
 const urlInput = document.getElementById('url');
+const urlErrorEl = document.getElementById('url-error');
+const specFilesInput = document.getElementById('specFiles');
+const specFilesSummaryEl = document.getElementById('spec-files-summary');
 const notesInput = document.getElementById('notes');
 
 const params = new URLSearchParams(window.location.search);
@@ -25,6 +28,57 @@ function showError(msg) {
 function clearError() {
   errorBox.classList.add('hidden');
   errorBox.innerHTML = '';
+}
+
+function validateUrlField() {
+  const val = urlInput.value.trim();
+  if (!val) {
+    if (urlErrorEl) {
+      urlErrorEl.innerHTML = `${ICONS.warning}<span>Target URL is required.</span>`;
+      urlErrorEl.classList.remove('hidden');
+    }
+    urlInput.setAttribute('aria-invalid', 'true');
+    return 'Target URL is required.';
+  }
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Must start with http:// or https://');
+    }
+  } catch {
+    const msg = 'Enter a valid http:// or https:// URL.';
+    if (urlErrorEl) {
+      urlErrorEl.innerHTML = `${ICONS.warning}<span>${escapeHtml(msg)}</span>`;
+      urlErrorEl.classList.remove('hidden');
+    }
+    urlInput.setAttribute('aria-invalid', 'true');
+    return msg;
+  }
+  if (urlErrorEl) {
+    urlErrorEl.classList.add('hidden');
+    urlErrorEl.innerHTML = '';
+  }
+  urlInput.removeAttribute('aria-invalid');
+  return null;
+}
+
+urlInput.addEventListener('blur', () => {
+  if (urlInput.value.trim()) validateUrlField();
+});
+urlInput.addEventListener('input', () => {
+  if (urlInput.getAttribute('aria-invalid') === 'true') validateUrlField();
+});
+
+if (specFilesInput && specFilesSummaryEl) {
+  specFilesInput.addEventListener('change', () => {
+    const list = Array.from(specFilesInput.files || []);
+    if (list.length === 0) {
+      specFilesSummaryEl.textContent = '';
+      return;
+    }
+    const kb = Math.max(1, Math.round(list.reduce((s, f) => s + (f.size || 0), 0) / 1024));
+    specFilesSummaryEl.textContent = `${list.length} file(s) selected (${kb} KB)`;
+  });
 }
 
 async function checkSystemStatus() {
@@ -48,12 +102,13 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   clearError();
 
-  const urlVal = urlInput.value.trim();
-  if (!urlVal) {
-    showError('Target URL is required.');
+  const urlError = validateUrlField();
+  if (urlError) {
+    showError(urlError);
     urlInput.focus();
     return;
   }
+  const urlVal = urlInput.value.trim();
 
   const authChecked = document.getElementById('authorizationConfirmed').checked;
   if (!authChecked) {
