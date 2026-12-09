@@ -34,7 +34,8 @@ const InferredRequirementsSchema = z.object({
 const INFER_PROMPT = [
   'Infer testable browser QA requirements from this website site map.',
   'Reply with ONE JSON object: {"requirements":[{"text":"...","section":"...","confidence":0.6}]}.',
-  'Only state behaviours directly supported by the observed visible headings, navigation links, and forms; never write requirements asserting HTML <title> metadata strings.',
+  'Cover navigation links, visible headings, buttons/interactive controls, and forms/inputs observed in pages[].controls, pages[].ariaSnapshot, pages[].links, and forms[].',
+  'Only state behaviours directly supported by observed controls and visible content; never write requirements asserting HTML <title> metadata strings.',
 ].join(' ');
 
 let cachedPrompt = null;
@@ -65,8 +66,9 @@ export function compactSiteMapForPlanner(siteMap = {}) {
       title: p.title || '',
       requiresAuth: Boolean(p.requiresAuth),
     };
-    if (p.ariaSnapshot) out.ariaSnapshot = String(p.ariaSnapshot).slice(0, 600);
+    if (p.ariaSnapshot) out.ariaSnapshot = String(p.ariaSnapshot).slice(0, 1000);
     if (Array.isArray(p.controls) && p.controls.length > 0) out.controls = p.controls.slice(0, 40);
+    if (Array.isArray(p.links) && p.links.length > 0) out.links = p.links.slice(0, 15);
     return out;
   });
 

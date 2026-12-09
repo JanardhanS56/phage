@@ -394,7 +394,7 @@ describe('Phase 7 – Explorer, login detection, ask_user, and auth', () => {
       expect(pageEvents.length).toBeGreaterThanOrEqual(5);
       expect(formEvents.length).toBeGreaterThanOrEqual(2);
 
-      // Build fast-tier site map summary
+      // Build fast-tier site map summary preserving ARIA/controls/links for Planner
       const siteMap = await buildSiteMap(crawlRes.pages, {
         runId: RUN_ID,
         db,
@@ -402,6 +402,10 @@ describe('Phase 7 – Explorer, login detection, ask_user, and auth', () => {
       });
       expect(siteMap.pageCount).toBe(crawlRes.pages.length);
       expect(siteMap.llmSummary.summary).toBeTruthy();
+      expect(siteMap.pages[0].ariaSnapshot).toBeTruthy();
+      expect(Array.isArray(siteMap.pages[0].controls)).toBe(true);
+      expect(siteMap.pages[0].controls.length).toBeGreaterThan(0);
+      expect(Array.isArray(siteMap.pages[0].links)).toBe(true);
 
       // Grep ALL events, logs, DB rows, and llm_calls to prove the test password NEVER appears
       const allArtifactsDump = JSON.stringify({

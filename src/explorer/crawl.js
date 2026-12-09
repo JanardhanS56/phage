@@ -29,34 +29,55 @@ async function extractDomMetadata(page, baseOrigin) {
   const currentUrl = page.url();
   const raw = await page
     .evaluate(() => {
+      const readField = (el) => {
+        const id = el.id;
+        const explicitLabel = id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
+        const wrapLabel = el.closest('label');
+        const label =
+          el.getAttribute('aria-label') ||
+          explicitLabel?.textContent?.trim() ||
+          wrapLabel?.textContent?.trim() ||
+          '';
+        return {
+          tag: el.tagName.toLowerCase(),
+          name: el.getAttribute('name') || null,
+          type: (el.getAttribute('type') || el.tagName.toLowerCase()).toLowerCase(),
+          label: label.slice(0, 80),
+          placeholder: el.getAttribute('placeholder') || null,
+          required: el.hasAttribute('required'),
+        };
+      };
+
       const forms = [...document.querySelectorAll('form')].map((form) => ({
         id: form.id || null,
         name: form.getAttribute('name') || null,
         action: form.getAttribute('action') || '',
         method: (form.getAttribute('method') || 'get').toLowerCase(),
-        fields: [...form.querySelectorAll('input, select, textarea')].map((el) => {
-          const id = el.id;
-          const explicitLabel = id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null;
-          const wrapLabel = el.closest('label');
-          const label =
-            el.getAttribute('aria-label') ||
-            explicitLabel?.textContent?.trim() ||
-            wrapLabel?.textContent?.trim() ||
-            '';
-          return {
-            tag: el.tagName.toLowerCase(),
-            name: el.getAttribute('name') || null,
-            type: (el.getAttribute('type') || el.tagName.toLowerCase()).toLowerCase(),
-            label: label.slice(0, 80),
-            placeholder: el.getAttribute('placeholder') || null,
-            required: el.hasAttribute('required'),
-          };
-        }),
+        fields: [...form.querySelectorAll('input, select, textarea')]
+          .filter((el) => (el.getAttribute('type') || '').toLowerCase() !== 'hidden')
+          .map(readField),
       }));
 
+      // Modern SPAs (React/Next/Vue) often render inputs outside <form> tags.
+      const standaloneFields = [...document.querySelectorAll('input, select, textarea')]
+        .filter((el) => !el.closest('form') && (el.getAttribute('type') || '').toLowerCase() !== 'hidden')
+        .map(readField);
+      if (standaloneFields.length > 0) {
+        forms.push({
+          id: null,
+          name: 'standalone-controls',
+          action: '',
+          method: 'spa',
+          synthetic: true,
+          fields: standaloneFields,
+        });
+      }
+
       const hrefs = [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') || '');
-      const buttons = [...document.querySelectorAll('button, [role="tab"]')].map((b) => ({
-        text: (b.innerText || b.getAttribute('aria-label') || '').trim(),
+      const buttons = [
+        ...document.querySelectorAll('button, [role="tab"], [role="button"], input[type="submit"], input[type="button"]'),
+      ].map((b) => ({
+        text: (b.innerText || b.getAttribute('aria-label') || b.getAttribute('value') || '').trim().slice(0, 80),
         role: b.getAttribute('role') || 'button',
         type: b.getAttribute('type') || 'button',
       }));
@@ -89,6 +110,36 @@ function summarizeAriaText(snapshot) {
     (r) => `- ${r.role}${r.name ? ` "${r.name}"` : ''}${r.inputType ? ` [${r.inputType}]` : ''}`,
   );
   return lines.join('\n');
+}
+
+function buildPageControls(snapshot, meta) {
+  const seen = new Set();
+  const controls = [];
+  for (const r of snapshot?.refs || []) {
+    if (!r?.role) continue;
+    const name = String(r.name || '').trim();
+    if (!name && r.role === 'heading') continue;
+    const key = `${r.role}::${name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    controls.push({
+      role: r.role,
+      ...(name ? { name } : {}),
+      ...(r.inputType ? { inputType: r.inputType } : {}),
+    });
+    if (controls.length >= 40) return controls;
+  }
+  for (const b of meta?.buttons || []) {
+    const name = String(b?.text || '').trim();
+    if (!name) continue;
+    const role = b.role || 'button';
+    const key = `${role}::${name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    controls.push({ role, name });
+    if (controls.length >= 40) break;
+  }
+  return controls;
 }
 
 /**
@@ -298,6 +349,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
         depth: item.depth,
         requiresAuth: loginCheck.isLoginWall,
         ariaSnapshot: summarizeAriaText(snapshot),
+        controls: buildPageControls(snapshot, meta),
         snapshot,
         forms: meta.forms,
         links: meta.links,

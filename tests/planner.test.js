@@ -448,4 +448,32 @@ describe('Phase 8 – Planner generation, post-validation, and exploratory mode'
     expect(plan.promptVersion).toBe('4');
     expect(plan.tests[0].steps[1]).toMatchObject({ action: 'assert', kind: 'url', expected: '/shop' });
   });
+
+  it('preserves ariaSnapshot, controls, and links through buildSiteMap into compactSiteMapForPlanner', async () => {
+    const { buildSiteMap } = await import('../src/explorer/sitemap.js');
+    const { compactSiteMapForPlanner } = await import('../src/planner/plan.js');
+    const rawPages = [
+      {
+        url: 'https://spa.example.test/create',
+        title: 'Create Portfolio',
+        depth: 1,
+        requiresAuth: false,
+        ariaSnapshot: '- heading "Create Portfolio"\n- textbox "Full Name"\n- button "Publish"',
+        controls: [
+          { role: 'textbox', name: 'Full Name' },
+          { role: 'button', name: 'Publish' },
+        ],
+        links: ['https://spa.example.test/preview'],
+        forms: [{ id: null, method: 'spa', fields: [{ name: 'fullName', type: 'text', label: 'Full Name', required: true }] }],
+      },
+    ];
+    const siteMap = await buildSiteMap(rawPages, { summarize: false });
+    const compact = compactSiteMapForPlanner(siteMap);
+    expect(compact.pages[0].ariaSnapshot).toContain('textbox "Full Name"');
+    expect(compact.pages[0].controls).toEqual([
+      { role: 'textbox', name: 'Full Name' },
+      { role: 'button', name: 'Publish' },
+    ]);
+    expect(compact.pages[0].links).toEqual(['https://spa.example.test/preview']);
+  });
 });
