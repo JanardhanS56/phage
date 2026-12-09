@@ -436,6 +436,8 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
             requiresAuth: loginCheck.isLoginWall,
             ariaSnapshot: pageRecord.ariaSnapshot,
             forms: meta.forms,
+            controls: pageRecord.controls,
+            links: meta.links,
           },
           db,
         );
