@@ -1,6 +1,6 @@
-# Phage – Developer Handoff Guide & Open Issues (Post–Phase 14)
+# Phage – Developer Handoff Guide & Open Issues
 
-Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` complete, merged `--no-ff` to `main`, tagged, and pushed to `https://github.com/dkayush7373/phage.git`; `24` test files, `81` tests passing offline, `0` npm high-severity vulnerabilities, `0` non-test secrets in git history).
+Current checkpoint on `main`: **`70b2bb4`** (Phases `0`–`14` + `3.5`, Backlog Issues `2`–`5`, Debugging Bugs `A`–`E`, **Improvements Tracks 1–3**, **Report Clarity & Noise Suppression**, and **Frontend Design System & UX Polish** merged `--no-ff` to `main` and pushed to `https://github.com/JanardhanS56/phage.git`; **`25` test files, `100` tests passing offline**).
 
 ---
 
@@ -19,7 +19,7 @@ Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` com
    ```powershell
    $env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test
    ```
-   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `24 passed (24)` test files, `87 passed (87)` tests.
+   (bash/zsh: `DATABASE_URL=' ' LLM_MOCK=1 npm test`) — must show `25 passed (25)` test files, `100 passed (100)` tests.
 4. For live DB / LLM checks (from a network whose DNS allows `*.neon.tech`):
    - `npm run migrate` (idempotent SQL migration check)
    - `npm run models:check` (checks `config/llm.json` model IDs against provider `/models`)
@@ -55,13 +55,15 @@ Current checkpoint on `main`: **`phase-14-done`** (Phases `0`–`14` + `3.5` com
 
 Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<issue-short-name>`) off `main`:
 
-### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification (Code/Smoke Done; Secrets Panel Action Pending on `https://phage-dev.infriqa.ai/`)
+### Issue 1: Live Infriqa Managed Deployment & Production Smoke Verification (Redeploy + Secrets Action Pending on `https://phage-dev.infriqa.ai/`)
 - **Context:** `Dockerfile` (`mcr.microsoft.com/playwright:v1.65.2-noble`), `.dockerignore`, `/healthz`, `ACCESS_PASSCODE`, `rateLimitRuns`, and `ssrf.js` are built and deployed on `https://phage-dev.infriqa.ai/`.
 - **Resolved Code & Smoke:** Added `PG*` fallback in `src/config.js` + `src/db/pool.js` (`1f52ca4`); verified `/healthz` (`200`), `/api/system/status` (`nvidia`/`openrouter`/`groq`), `/metrics`, `/api/runs/:id/report?format=json`, and 65s SSE persistence (`4` heartbeats); recorded notes & rollback steps in `docs/OPERATIONS_EVIDENCE.md`.
-- **Remaining Gap:** Set `ACCESS_PASSCODE` + `APP_SECRET` in Infriqa Secrets (currently `/api/auth/status` returns `enabled: false`) and attach a persistent volume to `ARTIFACTS_DIR=/app/data/artifacts` if supported, then tick the live-URL item in `docs/CHALLENGE.md`.
+- **Remaining Gap:**
+  1. Fill Infriqa's required Secrets (`NODE_ENV=production`, `PORT=8080`, and `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD` + `NVIDIA_API_KEYS`/`OPENROUTER_API_KEYS`/`GROQ_API_KEYS`), set `ACCESS_PASSCODE` + `APP_SECRET`, and redeploy latest `main` (`70b2bb4`+) so live runs include Tracks 1–3 (`002_track3_indexes_and_site_controls.sql`), Report Clarity, and the Frontend Design System/UX updates.
+  2. Re-verify `/healthz`, `401` `/api/runs` + `/login.html` redirect, run a fresh live QA test on a real website, and tick the live-URL item in `docs/CHALLENGE.md`.
 - **Acceptance Criteria:**
   - [x] Implement `PG*` fallback in `src/db/pool.js` + `src/config.js` and verify `/healthz`, LLM keys, `/metrics`, and >60s SSE on `https://phage-dev.infriqa.ai/`.
-  - [ ] Enable `ACCESS_PASSCODE` + `APP_SECRET` in Infriqa Secrets, re-verify `401` `/api/runs` & `/login.html` redirect, and tick the live-URL item in `docs/CHALLENGE.md`.
+  - [ ] Enable `ACCESS_PASSCODE` + `APP_SECRET` in Infriqa Secrets, redeploy `main`, re-verify `401` `/api/runs` & `/login.html` redirect, and tick the live-URL item in `docs/CHALLENGE.md`.
 
 ### Issue 2: Live Neon Postgres `npm run export:dataset` Verification (Resolved 2026-12-08)
 - **Context:** `src/export/dataset.js` (`exportDataset`) passes all offline unit/integration checks (`tests/export.test.js`) for `consent_training = true` gating, host-level `train`/`val` splits, `DATASET_CARD.md`, and second-pass PII/secret scrubbing.
@@ -97,11 +99,11 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
 - **Acceptance Criteria:**
   - Add a `postgres:16` service job (or step) in `.github/workflows/ci.yml` setting `TEST_DATABASE_URL` and running `npm run migrate` + DB/export integration tests against real Postgres.
 
-### Issue 7: Chromium E2E Coverage for Phase 14 UI Banners & Walkthrough Video Recording
-- **Context:** `tests/error-polish.test.js` covers `GET /api/system/status`, `classifyNavigationError`, `detectBotBlockSignals`, and `RATE_LIMITED` events; `docs/VIDEO_SCRIPT.md` is written.
-- **Gap:** No Playwright browser test verifies `#system-banner` rendering in `web/index.html` when keys are missing or the `RATE_LIMITED` waiting UI state in `web/run.html`; the 4-minute Unstop walkthrough video still needs to be recorded and uploaded.
+### Issue 7: `RATE_LIMITED` UI E2E Assertion & Walkthrough Video Recording
+- **Context:** `tests/frontend-ux.test.js` now verifies `#system-banner` on `/` (when keys are missing), mobile/desktop responsive layout, `@axe-core/playwright`, inline URL validation, file summaries, History filters, and `Escape` modal dismiss. `tests/error-polish.test.js` covers `GET /api/system/status`, `classifyNavigationError`, `detectBotBlockSignals`, and `RATE_LIMITED` API/SSE state; `docs/VIDEO_SCRIPT.md` is written.
+- **Gap:** No Playwright browser test renders a `RATE_LIMITED` SSE/hydrated waiting banner in `web/run.html`; the 4-minute Unstop walkthrough video still needs to be recorded and uploaded.
 - **Acceptance Criteria:**
-  - Extend `tests/error-polish.test.js` (or `tests/e2e-phase2.test.js`) with Playwright assertions for `#system-banner` on `/` and `RATE_LIMITED` waiting UI on `/run.html`.
+  - Extend `tests/frontend-ux.test.js` (or `tests/error-polish.test.js`) with a Playwright assertion for the `RATE_LIMITED` waiting banner in `web/run.html`.
   - Record and upload the walkthrough video per `docs/VIDEO_SCRIPT.md` and tick the final item in `docs/CHALLENGE.md`.
 
 ### Issue 8: Optional QLoRA Fine-Tuning Validation on Exported Datasets
@@ -112,6 +114,6 @@ Fix these one by one on dedicated branches (`fix/<issue-short-name>` or `feat/<i
 
 ---
 
-## 4. Master Kickstart Prompt for Improvements Phase
+## 4. Next Session Pickup (Optimisation & Real-Time Testing)
 
-See `docs/IMPROVEMENTS_PHASE.md` Section 3 for the full **Improvements Phase** kickstart prompt, report-driven analysis protocol (including Postgres diagnostics reconstruction when only `.md` reports are available), and the three core tracks (agent architecture simplification, multi-key API parallelism, and DB-backed optimization).
+See `docs/IMPROVEMENTS_PHASE.md` Sections 3–4 for the current status (Tracks 1–3, Report Clarity, and Frontend UX complete on `main`), local `npm start` + live website verification checklist, and diagnostic workflow for analyzing tomorrow's real-time test reports. Note: keep user-local `.gitignore` edits and `website reports/` untracked/uncommitted.
