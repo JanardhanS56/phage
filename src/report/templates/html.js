@@ -1,3 +1,5 @@
+import { categorizeFindings } from '../build.js';
+
 function escHtml(str) {
   return String(str ?? '')
     .replaceAll('&', '&amp;')
@@ -18,29 +20,35 @@ function statusIcon(status) {
   return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13.5"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/></svg>';
 }
 
+function renderFindingCards(list, emptyMsg) {
+  if (!list.length) return `<p class="card mono">${escHtml(emptyMsg)}</p>`;
+  return list
+    .map(
+      (f) => `
+      <article class="card finding">
+        <div class="row-between">
+          <span class="badge">${statusIcon(f.severity)}<span>${escHtml(f.severity)} · ${escHtml(f.kind)}${f.detector ? ` (${escHtml(f.detector)})` : ''}</span></span>
+          <span class="mono">${escHtml(f.requirementId || '')} ${escHtml(f.pageUrl || '')}</span>
+        </div>
+        <h3>${escHtml(f.title)}</h3>
+        ${f.explanation ? `<p>${escHtml(String(f.explanation).split(/\r?\nCall log:/i)[0].trim())}</p>` : ''}
+        ${f.humanLabel ? `<p class="mono"><strong>Label:</strong> ${escHtml(f.humanLabel)}${f.humanNote ? ` — ${escHtml(f.humanNote)}` : ''}</p>` : ''}
+      </article>`,
+    )
+    .join('');
+}
+
 /**
  * Render a self-contained HTML report using the exact Phage palette
  * from web/styles/tokens.css (pale yellow 60% / black 30% / white 10%).
  */
 export function renderHtmlReport(report) {
   const { run, summary, findings, requirementCoverage, tests, screenshots, cost } = report;
+  const { bugs, accessibility, diagnostics } = categorizeFindings(findings);
 
-  const findingsRows = findings.length
-    ? findings
-        .map(
-          (f) => `
-      <article class="card finding">
-        <div class="row-between">
-          <span class="badge">${statusIcon(f.severity)}<span>${escHtml(f.severity)} · ${escHtml(f.kind)}</span></span>
-          <span class="mono">${escHtml(f.requirementId || '')} ${escHtml(f.pageUrl || '')}</span>
-        </div>
-        <h3>${escHtml(f.title)}</h3>
-        ${f.explanation ? `<p>${escHtml(f.explanation)}</p>` : ''}
-        ${f.humanLabel ? `<p class="mono"><strong>Label:</strong> ${escHtml(f.humanLabel)}${f.humanNote ? ` — ${escHtml(f.humanNote)}` : ''}</p>` : ''}
-      </article>`,
-        )
-        .join('')
-    : '<p class="card mono">No findings recorded.</p>';
+  const bugCards = renderFindingCards(bugs, 'No website bugs detected.');
+  const a11yCards = renderFindingCards(accessibility, 'No serious or critical accessibility violations detected.');
+  const diagCards = renderFindingCards(diagnostics, 'No test or environment diagnostics recorded.');
 
   const reqRows = requirementCoverage.length
     ? requirementCoverage
@@ -127,15 +135,29 @@ export function renderHtmlReport(report) {
   <main>
     <section class="grid">
       <div class="card soft"><div class="stat-label">Pages Visited</div><div class="stat-val">${summary.pagesVisited}</div></div>
+      <div class="card soft"><div class="stat-label">Website Bugs</div><div class="stat-val">${bugs.length}</div></div>
+      <div class="card soft"><div class="stat-label">Accessibility</div><div class="stat-val">${accessibility.length}</div></div>
       <div class="card soft"><div class="stat-label">Tests Passed</div><div class="stat-val">${summary.passed}/${summary.testsTotal}</div></div>
-      <div class="card soft"><div class="stat-label">Findings</div><div class="stat-val">${summary.findingsTotal}</div></div>
-      <div class="card soft"><div class="stat-label">LLM Calls / Tokens</div><div class="stat-val">${cost.totalCalls} / ${cost.totalTokens}</div></div>
     </section>
 
     <section class="card">
-      <h2>Findings (${summary.findingsTotal})</h2>
-      ${findingsRows}
+      <h2>Website Bugs (${bugs.length})</h2>
+      ${bugCards}
     </section>
+
+    <section class="card">
+      <h2>Accessibility Issues (${accessibility.length})</h2>
+      ${a11yCards}
+    </section>
+
+    ${
+      diagnostics.length > 0
+        ? `<details class="card">
+      <summary><strong>Test &amp; Agent Diagnostics (${diagnostics.length})</strong> — test script / rate-limit notes (not website bugs)</summary>
+      <div style="margin-top:12px;">${diagCards}</div>
+    </details>`
+        : ''
+    }
 
     <section class="card">
       <h2>Requirement Coverage</h2>

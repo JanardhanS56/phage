@@ -28,6 +28,11 @@ const kpiTokensEl = document.getElementById('kpi-tokens');
 const breakdownEl = document.getElementById('findings-breakdown');
 
 const findingsListEl = document.getElementById('findings-list');
+const a11yCountEl = document.getElementById('a11y-count');
+const a11yListEl = document.getElementById('a11y-list');
+const diagDetailsEl = document.getElementById('diagnostics-details');
+const diagCountEl = document.getElementById('diag-count');
+const diagListEl = document.getElementById('diagnostics-list');
 const reqTbodyEl = document.getElementById('req-tbody');
 const testsTbodyEl = document.getElementById('tests-tbody');
 const screenshotsGridEl = document.getElementById('screenshots-grid');
@@ -72,7 +77,7 @@ function renderFindingCard(f) {
       </div>
       <h3 class="finding-title">${escapeHtml(f.title)}</h3>
       ${f.pageUrl ? `<div class="mono hint">Page: ${escapeHtml(f.pageUrl)}</div>` : ''}
-      ${f.explanation ? `<p class="finding-desc">${escapeHtml(f.explanation)}</p>` : ''}
+      ${f.explanation ? `<p class="finding-desc">${escapeHtml(String(f.explanation).split(/\r?\nCall log:/i)[0].trim())}</p>` : ''}
       <form class="finding-label-form" data-finding-id="${escapeHtml(f.id)}">
         <select class="input input-sm finding-label-select" aria-label="Label finding">
           <option value="">-- Select verdict --</option>
@@ -92,8 +97,8 @@ function renderFindingCard(f) {
   `;
 }
 
-function bindLabelForms() {
-  findingsListEl.querySelectorAll('.finding-label-form').forEach((form) => {
+function bindLabelForms(root = document) {
+  root.querySelectorAll('.finding-label-form').forEach((form) => {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const findingId = form.dataset.findingId;
@@ -135,6 +140,24 @@ function bindLabelForms() {
   });
 }
 
+function categorizeFindingsUi(findings = []) {
+  const bugs = [];
+  const accessibility = [];
+  const diagnostics = [];
+  for (const f of findings || []) {
+    const kind = String(f?.kind || '').toLowerCase();
+    const det = String(f?.detector || '').toLowerCase();
+    if (['bad_test', 'flaky', 'env_issue'].includes(kind) || ['rate_limit', 'bot_block'].includes(det)) {
+      diagnostics.push(f);
+    } else if (kind === 'passive' && det === 'axe') {
+      accessibility.push(f);
+    } else {
+      bugs.push(f);
+    }
+  }
+  return { bugs, accessibility, diagnostics };
+}
+
 function renderReport(report) {
   const { run, summary, findings, requirementCoverage, tests, screenshots, cost } = report;
 
@@ -148,21 +171,44 @@ function renderReport(report) {
   dlMdEl.href = `${baseReportApi}?format=md`;
   dlHtmlEl.href = `${baseReportApi}?format=html`;
 
+  const { bugs, accessibility, diagnostics } = categorizeFindingsUi(findings);
+
   kpiPagesEl.textContent = String(summary.pagesVisited ?? 0);
   kpiTestsEl.textContent = `${summary.passed ?? 0}/${summary.testsTotal ?? 0}`;
-  kpiFindingsEl.textContent = String(summary.findingsTotal ?? 0);
+  kpiFindingsEl.textContent = String(bugs.length);
   kpiHealsEl.textContent = String(summary.heals ?? 0);
   kpiCallsEl.textContent = String(cost.totalCalls ?? 0);
   kpiTokensEl.textContent = String(cost.totalTokens ?? 0);
 
-  const sev = summary.findingsBySeverity || {};
-  breakdownEl.textContent = `critical: ${sev.critical || 0} · major: ${sev.major || 0} · minor: ${sev.minor || 0} · info: ${sev.info || 0}`;
+  breakdownEl.textContent = `bugs: ${bugs.length} · a11y: ${accessibility.length} · test/env: ${diagnostics.length}`;
 
-  if (!findings || findings.length === 0) {
-    findingsListEl.innerHTML = '<p class="mono">No findings recorded for this run.</p>';
+  if (bugs.length === 0) {
+    findingsListEl.innerHTML = '<p class="mono">No website bugs detected for this run.</p>';
   } else {
-    findingsListEl.innerHTML = findings.map(renderFindingCard).join('');
-    bindLabelForms();
+    findingsListEl.innerHTML = bugs.map(renderFindingCard).join('');
+    bindLabelForms(findingsListEl);
+  }
+
+  if (a11yCountEl) a11yCountEl.textContent = String(accessibility.length);
+  if (a11yListEl) {
+    if (accessibility.length === 0) {
+      a11yListEl.innerHTML = '<p class="mono">No serious or critical accessibility violations detected.</p>';
+    } else {
+      a11yListEl.innerHTML = accessibility.map(renderFindingCard).join('');
+      bindLabelForms(a11yListEl);
+    }
+  }
+
+  if (diagDetailsEl && diagCountEl && diagListEl) {
+    diagCountEl.textContent = String(diagnostics.length);
+    if (diagnostics.length > 0) {
+      diagDetailsEl.hidden = false;
+      diagListEl.innerHTML = diagnostics.map(renderFindingCard).join('');
+      bindLabelForms(diagListEl);
+    } else {
+      diagDetailsEl.hidden = true;
+      diagListEl.innerHTML = '';
+    }
   }
 
   if (!requirementCoverage || requirementCoverage.length === 0) {

@@ -35,8 +35,18 @@ function loadTriagePrompt() {
 
 const SEVERITY_RANK = { critical: 0, major: 1, minor: 2, info: 3 };
 const OBSERVED_SUFFIX_RE = /\s*\(Observed\s+(?:\d+×\s+)?(?:across|on)\s+[^)]+\)\.?$/;
+const GENERIC_HTTP_CONSOLE_RE =
+  /^Console error:\s*Failed to load resource: the server responded with a status of (\d{3})\b/i;
 const DETERMINISTIC_FAILURE_RE =
   /Unable to locate element|locator failed|Exact locator not found|Text assertion failed|URL assertion failed|Count assertion failed/i;
+
+function cleanFindingExplanation(f) {
+  if (!f?.explanation) return f?.explanation ?? null;
+  if (String(f.detector || '').toLowerCase() === 'dead_link') {
+    return String(f.explanation).split(/\r?\nCall log:/i)[0].trim();
+  }
+  return f.explanation;
+}
 
 function isDeterministicRepeatFailure(firstFail, rerunOut) {
   if (!firstFail || !rerunOut || rerunOut.status !== 'fail') return false;
@@ -99,17 +109,35 @@ function buildGroupedExplanation(baseExplanation, pages, occurrences) {
  * @param {Array<any>} findings
  */
 export function dedupeFindings(findings = []) {
+  const httpStatusesCaptured = new Set();
+  for (const f of findings) {
+    const det = String(f?.detector || '').toLowerCase();
+    if (det === 'http_4xx' || det === 'http_5xx' || det === 'asset_404' || det === 'rate_limit') {
+      const m = String(f?.title || '').match(/\b([45]\d\d)\b/);
+      if (m) httpStatusesCaptured.add(m[1]);
+      if (det === 'asset_404') httpStatusesCaptured.add('404');
+      if (det === 'rate_limit') httpStatusesCaptured.add('429');
+    }
+  }
+
   const groups = new Map();
   const order = [];
 
   for (const f of findings) {
     if (!f || !f.title) continue;
-    const key = normalizeFindingKey(f);
-    const pageUrl = String(f.pageUrl ?? f.page_url ?? '').trim();
+    if (String(f.detector || '').toLowerCase() === 'console_error') {
+      const consoleMatch = String(f.title).match(GENERIC_HTTP_CONSOLE_RE);
+      if (consoleMatch && httpStatusesCaptured.has(consoleMatch[1])) {
+        continue;
+      }
+    }
+    const cleaned = { ...f, explanation: cleanFindingExplanation(f) };
+    const key = normalizeFindingKey(cleaned);
+    const pageUrl = String(cleaned.pageUrl ?? cleaned.page_url ?? '').trim();
 
     if (!groups.has(key)) {
       const entry = {
-        item: { ...f },
+        item: cleaned,
         pages: new Set(pageUrl ? [pageUrl] : []),
         occurrences: 1,
       };
@@ -121,20 +149,20 @@ export function dedupeFindings(findings = []) {
     const entry = groups.get(key);
     const entryPage = String(entry.item.pageUrl ?? entry.item.page_url ?? '').trim();
     const isSameAlreadyGrouped =
-      OBSERVED_SUFFIX_RE.test(String(f.explanation || '')) &&
-      f.explanation === entry.item.explanation &&
+      OBSERVED_SUFFIX_RE.test(String(cleaned.explanation || '')) &&
+      cleaned.explanation === entry.item.explanation &&
       pageUrl === entryPage;
     if (!isSameAlreadyGrouped) {
       entry.occurrences += 1;
       if (pageUrl) entry.pages.add(pageUrl);
     }
-    if ((SEVERITY_RANK[f.severity] ?? 9) < (SEVERITY_RANK[entry.item.severity] ?? 9)) {
-      entry.item.severity = f.severity;
+    if ((SEVERITY_RANK[cleaned.severity] ?? 9) < (SEVERITY_RANK[entry.item.severity] ?? 9)) {
+      entry.item.severity = cleaned.severity;
     }
-    if (!entry.item.humanLabel && f.humanLabel) {
-      entry.item.humanLabel = f.humanLabel;
-      entry.item.humanNote = f.humanNote ?? entry.item.humanNote ?? null;
-      entry.item.labeledAt = f.labeledAt ?? entry.item.labeledAt ?? null;
+    if (!entry.item.humanLabel && cleaned.humanLabel) {
+      entry.item.humanLabel = cleaned.humanLabel;
+      entry.item.humanNote = cleaned.humanNote ?? entry.item.humanNote ?? null;
+      entry.item.labeledAt = cleaned.labeledAt ?? entry.item.labeledAt ?? null;
     }
   }
 

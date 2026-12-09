@@ -30,21 +30,38 @@
       <section class="report-kpis" aria-label="Key metrics">
         <div class="stat-box"><div class="stat-label">Pages</div><div class="stat-value" id="kpi-pages">0</div></div>
         <div class="stat-box"><div class="stat-label">Tests Passed</div><div class="stat-value" id="kpi-tests">0/0</div></div>
-        <div class="stat-box"><div class="stat-label">Findings</div><div class="stat-value" id="kpi-findings">0</div></div>
+        <div class="stat-box"><div class="stat-label">Website Bugs</div><div class="stat-value" id="kpi-findings">0</div></div>
         <div class="stat-box"><div class="stat-label">Heals</div><div class="stat-value" id="kpi-heals">0</div></div>
         <div class="stat-box"><div class="stat-label">LLM Calls</div><div class="stat-value" id="kpi-calls">0</div></div>
         <div class="stat-box"><div class="stat-label">Tokens</div><div class="stat-value" id="kpi-tokens">0</div></div>
       </section>
 
-      <section class="card" aria-label="Findings and human labels">
+      <section class="card" aria-label="Website bugs and triage labels">
         <div class="page-header">
-          <h1 class="card-title">Findings &amp; Triage Labels</h1>
+          <h1 class="card-title">Website Bugs &amp; Triage Labels</h1>
           <span class="mono" id="findings-breakdown">--</span>
         </div>
         <div id="findings-list" class="stack">
           <p class="mono">Loading findings...</p>
         </div>
       </section>
+
+      <section class="card" aria-label="Accessibility issues">
+        <div class="page-header">
+          <h2 class="card-title">Accessibility Issues</h2>
+          <span class="mono" id="a11y-count">0</span>
+        </div>
+        <div id="a11y-list" class="stack">
+          <p class="mono">No serious or critical accessibility violations detected.</p>
+        </div>
+      </section>
+
+      <details class="card" id="diagnostics-details" hidden>
+        <summary class="card-title" style="cursor:pointer;">
+          Test &amp; Agent Diagnostics (<span id="diag-count">0</span>) — test script / rate-limit notes
+        </summary>
+        <div id="diagnostics-list" class="stack" style="margin-top:12px;"></div>
+      </details>
 
       <section class="card" aria-label="Requirement coverage">
         <h2 class="card-title">Requirement Coverage</h2>

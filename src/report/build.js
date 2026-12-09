@@ -19,6 +19,31 @@ import { renderMarkdownReport } from './templates/markdown.js';
 import { dedupeFindings } from '../triage/triage.js';
 
 const SEVERITY_RANK = { critical: 0, major: 1, minor: 2, info: 3 };
+const DIAGNOSTIC_KINDS = new Set(['bad_test', 'flaky', 'env_issue']);
+const DIAGNOSTIC_DETECTORS = new Set(['rate_limit', 'bot_block']);
+
+/**
+ * Partition deduplicated findings into owner-facing website bugs,
+ * accessibility issues, and test/environment diagnostics.
+ * @param {Array<any>} findings
+ */
+export function categorizeFindings(findings = []) {
+  const bugs = [];
+  const accessibility = [];
+  const diagnostics = [];
+  for (const f of findings || []) {
+    const kind = String(f?.kind || '').toLowerCase();
+    const detector = String(f?.detector || '').toLowerCase();
+    if (DIAGNOSTIC_KINDS.has(kind) || DIAGNOSTIC_DETECTORS.has(detector)) {
+      diagnostics.push(f);
+    } else if (kind === 'passive' && detector === 'axe') {
+      accessibility.push(f);
+    } else {
+      bugs.push(f);
+    }
+  }
+  return { bugs, accessibility, diagnostics };
+}
 
 function computeCostStats(llmCalls = []) {
   const byRole = {};
@@ -202,6 +227,8 @@ export async function assembleReportData(runId, { db = getPool(), vault = null, 
     if (f.kind in findingsByKind) findingsByKind[f.kind] += 1;
   }
 
+  const groups = categorizeFindings(findings);
+
   const passed = tests.filter((t) => t.status === 'pass').length;
   const failed = tests.filter((t) => t.status === 'fail' || t.status === 'error').length;
   const skipped = tests.filter((t) => t.status === 'skipped').length;
@@ -233,6 +260,9 @@ export async function assembleReportData(runId, { db = getPool(), vault = null, 
         skipped,
         heals,
         findingsTotal: findings.length,
+        bugsCount: groups.bugs.length,
+        accessibilityCount: groups.accessibility.length,
+        diagnosticsCount: groups.diagnostics.length,
         findingsBySeverity,
         findingsByKind,
       },
