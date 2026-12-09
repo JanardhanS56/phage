@@ -8,7 +8,8 @@ import { resetCircuitBreakers } from '../src/llm/router.js';
 import { resetEventState } from '../src/orchestrator/events.js';
 import { resetRateLimiters } from '../src/security/ratelimit.js';
 import { createApp } from '../src/server/index.js';
-import { ingest } from '../src/spec/ingest.js';
+import { ingest, ingestAndSaveSpecs } from '../src/spec/ingest.js';
+import { createKeyPool } from '../src/llm/keypool.js';
 import { chunkSpecText } from '../src/spec/normalize.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -215,5 +216,29 @@ describe('POST /api/runs spec ingestion integration', () => {
     const noSpecBody = await noSpecRes.json();
     expect(noSpecBody.run.mode).toBe('exploratory_nospec');
     expect(noSpecBody.requirementsCount).toBe(0);
+
+    // 4. Non-empty pasted text that yields 0 requirements skips inserting an empty specs row
+    const keyPool = createKeyPool({ keysByProvider: { groq: ['gsk_empty_spec'] }, rpmByProvider: { groq: 20 } });
+    const zeroReqRes = await ingestAndSaveSpecs(
+      { runId: noSpecBody.run.id, mode: 'full', specText: 'just a short note without requirements' },
+      {
+        db,
+        mock: false,
+        keyPool,
+        clientFactory: () => ({
+          chat: {
+            completions: {
+              create: async () => ({
+                choices: [{ message: { content: '{"requirements":[]}' } }],
+                usage: { prompt_tokens: 10, completion_tokens: 5 },
+              }),
+            },
+          },
+        }),
+      },
+    );
+    expect(zeroReqRes.mode).toBe('exploratory_nospec');
+    expect(zeroReqRes.savedSpecs).toHaveLength(0);
+    expect(db.specs.filter((s) => s.run_id === noSpecBody.run.id)).toHaveLength(0);
   });
 });

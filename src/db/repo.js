@@ -168,18 +168,22 @@ export async function upsertSitePage(
     requiresAuth = false,
     ariaSnapshot = null,
     forms = null,
+    controls = null,
+    links = null,
   },
   db = getPool(),
 ) {
   const res = await db.query(
-    `INSERT INTO site_pages (run_id, url, title, depth, requires_auth, aria_snapshot, forms)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+    `INSERT INTO site_pages (run_id, url, title, depth, requires_auth, aria_snapshot, forms, controls, links)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb)
      ON CONFLICT (run_id, url) DO UPDATE SET
        title = EXCLUDED.title,
        depth = EXCLUDED.depth,
        requires_auth = EXCLUDED.requires_auth,
        aria_snapshot = EXCLUDED.aria_snapshot,
-       forms = EXCLUDED.forms
+       forms = EXCLUDED.forms,
+       controls = COALESCE(EXCLUDED.controls, site_pages.controls),
+       links = COALESCE(EXCLUDED.links, site_pages.links)
      RETURNING *`,
     [
       runId,
@@ -189,6 +193,8 @@ export async function upsertSitePage(
       Boolean(requiresAuth),
       redactText(ariaSnapshot),
       toJson(forms),
+      toJson(controls),
+      toJson(links),
     ],
   );
   return firstRow(res);
@@ -385,6 +391,18 @@ export async function listEvents(runId, { sinceSeq = 0 } = {}, db = getPool()) {
     [runId, sinceSeq],
   );
   return res.rows;
+}
+
+export async function listRecentEvents(runId, limit = 30, db = getPool()) {
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 30));
+  const res = await db.query(
+    `SELECT * FROM agent_events
+     WHERE run_id = $1
+     ORDER BY seq DESC
+     LIMIT $2`,
+    [runId, safeLimit],
+  );
+  return (res.rows || []).slice().sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 }
 
 export async function insertLlmCall(

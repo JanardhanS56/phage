@@ -151,9 +151,9 @@ function dedupeReportArtifacts(artifacts = []) {
 /**
  * Assemble and redact the complete report payload for a run.
  */
-export async function assembleReportData(runId, { db = getPool(), vault = null } = {}) {
+export async function assembleReportData(runId, { db = getPool(), vault = null, run: preloadedRun = null } = {}) {
   const [run, specs, testCases, results, rawFindings, llmCalls, artifacts, pages] = await Promise.all([
-    getRun(runId, db),
+    preloadedRun ? Promise.resolve(preloadedRun) : getRun(runId, db),
     listSpecs(runId, db),
     listTestCases(runId, db),
     listResultsForRun(runId, db),

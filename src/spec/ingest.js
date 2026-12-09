@@ -251,7 +251,7 @@ export async function ingest(input, options = {}) {
  */
 export async function ingestAndSaveSpecs(
   { runId, mode, specText = '', files = [] },
-  { db, config, mock } = {},
+  { db, config, mock, clientFactory, keyPool, llmConfig } = {},
 ) {
   const result = await ingest(
     { specText, files },
@@ -259,11 +259,17 @@ export async function ingestAndSaveSpecs(
       runId,
       db,
       mock: mock ?? config?.llmMock,
+      clientFactory,
+      keyPool,
+      llmConfig,
     },
   );
 
+  const nonEmptySpecs = result.specs.filter(
+    (spec) => Array.isArray(spec.requirements) && spec.requirements.length > 0,
+  );
   const savedSpecs = [];
-  for (const spec of result.specs) {
+  for (const spec of nonEmptySpecs) {
     const row = await insertSpec(
       {
         runId,
@@ -277,6 +283,8 @@ export async function ingestAndSaveSpecs(
     savedSpecs.push(row);
   }
 
+  const effectiveMode = result.requirements.length === 0 ? 'exploratory_nospec' : mode || result.mode;
+
   if (runId && db) {
     await emit(
       runId,
@@ -285,10 +293,10 @@ export async function ingestAndSaveSpecs(
         role: 'spec_normalizer',
         payload: {
           state: 'SPEC_INGESTED',
-          mode: mode || result.mode,
+          mode: effectiveMode,
           specCount: savedSpecs.length,
           requirementCount: result.requirements.length,
-          formats: result.specs.map((s) => s.format),
+          formats: nonEmptySpecs.map((s) => s.format),
           usedLlm: result.usedLlm,
         },
       },
@@ -298,6 +306,7 @@ export async function ingestAndSaveSpecs(
 
   return {
     ...result,
+    mode: effectiveMode,
     savedSpecs,
   };
 }

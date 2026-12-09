@@ -29,6 +29,7 @@ import {
   labelFinding,
   listArtifacts,
   listEvents,
+  listRecentEvents,
   listRuns,
   listSpecs,
   markStaleRunsInterrupted,
@@ -167,6 +168,21 @@ describe('db/migrate', () => {
 
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
+
+  it('applies real 002_track3_indexes_and_site_controls.sql after 001_init.sql', async () => {
+    const db = createMockDb({
+      onQuery: (sql) => {
+        if (sql.includes('SELECT filename FROM schema_migrations')) {
+          return { rows: [{ filename: '001_init.sql' }] };
+        }
+        return { rows: [] };
+      },
+    });
+    const res = await migrate({ pool: db });
+    expect(res.applied).toEqual(['002_track3_indexes_and_site_controls.sql']);
+    expect(res.skipped).toEqual(['001_init.sql']);
+    expect(db.calls.some((c) => c.sql.includes('idx_specs_run_id'))).toBe(true);
+  });
 });
 
 describe('db/repo', () => {
@@ -186,7 +202,7 @@ describe('db/repo', () => {
     await getRun('r1', db);
     await listRuns({ projectId: 'p1', status: 'running', limit: 10, offset: 0 }, db);
     await insertSpec({ runId: 'r1', format: 'md', rawText: 'Pass VaultSecret!42', requirements: [{ id: 'R1', text: 'gsk_1234567890abcdef' }] }, db);
-    await upsertSitePage({ runId: 'r1', url: 'https://app.test', title: 'VaultSecret!42', ariaSnapshot: 'nvapi-1234567890ab' }, db);
+    await upsertSitePage({ runId: 'r1', url: 'https://app.test', title: 'VaultSecret!42', ariaSnapshot: 'nvapi-1234567890ab', controls: [{ role: 'button', name: 'Save VaultSecret!42' }], links: ['https://app.test/next'] }, db);
     await insertTestCase({ runId: 'r1', localId: 'T1', title: 'Login VaultSecret!42', steps: [{ action: 'fill', value: '{{cred.user.password}}' }], origin: 'planner' }, db);
     await insertArtifact({ runId: 'r1', kind: 'screenshot', path: '/tmp/VaultSecret!42.png', bytes: 120 }, db);
     await insertResult({ testCaseId: 'tc1', status: 'fail', error: 'Boom VaultSecret!42', evidence: { password: 'raw' } }, db);
@@ -229,5 +245,22 @@ describe('db/repo', () => {
       tokens: 450,
     });
     expect(await markStaleRunsInterrupted(db)).toEqual([{ id: 'row-1' }]);
+  });
+
+  it('fetches recent events in ascending seq order with bounded limit', async () => {
+    const db = createMockDb({
+      onQuery: () => ({
+        rows: [
+          { seq: 15, type: 'status' },
+          { seq: 13, type: 'intent' },
+          { seq: 14, type: 'action' },
+        ],
+      }),
+    });
+
+    const recent = await listRecentEvents('r1', 3, db);
+    expect(recent.map((e) => e.seq)).toEqual([13, 14, 15]);
+    expect(db.calls[0].sql).toContain('ORDER BY seq DESC');
+    expect(db.calls[0].params).toEqual(['r1', 3]);
   });
 });

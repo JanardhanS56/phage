@@ -12,7 +12,7 @@ import {
   getRunStats,
   labelFinding,
   listArtifacts,
-  listEvents,
+  listRecentEvents,
   listRuns,
   listSpecs,
 } from '../db/repo.js';
@@ -146,7 +146,7 @@ function findActiveRateLimitInEvents(run, events) {
 async function restoreRunLiveOverlays(run, db) {
   const liveAsk = getPendingAsk(run.id);
   const needsEvents = run.status === 'running' || run.status === 'waiting_user';
-  const events = needsEvents ? await listEvents(run.id, { sinceSeq: 0 }, db) : [];
+  const events = needsEvents ? await listRecentEvents(run.id, 30, db) : [];
   const pendingAsk =
     liveAsk || (run.status === 'waiting_user' ? findPendingAskInEvents(events) : null);
   const rateLimit = findActiveRateLimitInEvents(run, events);
@@ -456,7 +456,7 @@ export function registerRoutes(app, deps = {}) {
         return res.status(404).json({ error: 'Run not found' });
       }
 
-      const report = await assembleReportData(id, { db });
+      const report = await assembleReportData(id, { db, run });
       const format = String(req.query.format || '').toLowerCase();
       if (format === 'md' || format === 'markdown') {
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');

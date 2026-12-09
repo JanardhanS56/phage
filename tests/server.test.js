@@ -199,6 +199,13 @@ describe('server/routes', () => {
     const getRes = await fetch(`${baseUrl}/api/runs/${RUN_ID}`);
     const getBody = await getRes.json();
     expect(getBody.pendingAsk.question).toBe('Confirm?');
+    expect(db.query.mock.calls.some(([sql]) => String(sql).includes('ORDER BY seq DESC'))).toBe(true);
+
+    const beforeReportRunSelects = db.query.mock.calls.filter(([sql]) => String(sql).includes('FROM runs WHERE id')).length;
+    const reportRes = await fetch(`${baseUrl}/api/runs/${RUN_ID}/report`);
+    expect(reportRes.status).toBe(200);
+    const afterReportRunSelects = db.query.mock.calls.filter(([sql]) => String(sql).includes('FROM runs WHERE id')).length;
+    expect(afterReportRunSelects - beforeReportRunSelects).toBe(1);
 
     const ansRes = await fetch(`${baseUrl}/api/runs/${RUN_ID}/answer`, {
       method: 'POST',
