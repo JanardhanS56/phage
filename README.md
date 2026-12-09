@@ -18,6 +18,8 @@ Built for small-to-medium websites, including apps behind login walls.
 - **Consented Dataset Export:** `npm run export:dataset` exports `trajectories`, `planner`, `triage`, and `healer` JSONL splits (`train/` & `val/` by site host) + `DATASET_CARD.md` strictly from `consent_training = true` runs with second-pass PII/secret scrubbing.
 
 ---
+[![Architecture diagram of janardhans56/phage](https://gitdiagram.com/janardhans56/phage/diagram.png)](https://gitdiagram.com/janardhans56/phage?utm_source=readme&utm_medium=picture)
+---
 
 ## Screenshots
 
