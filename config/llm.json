@@ -33,7 +33,7 @@
       { "provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free" }
     ]
   },
-  "timeouts": { "fast": 20000, "smart": 25000, "vision": 60000 },
+  "timeouts": { "fast": 30000, "smart": 35000, "vision": 60000 },
   "roles": {
     "spec_normalizer": "fast",
     "explorer": "fast",

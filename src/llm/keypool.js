@@ -26,16 +26,24 @@ export function parseRetryAfterMs(source, defaultMs = DEFAULT_COOLDOWN_MS, now =
   } else if (typeof source === 'string') {
     raw = source;
   }
-  if (!raw) return defaultMs;
-
-  const trimmed = String(raw).trim();
-  const sec = Number(trimmed);
-  if (Number.isFinite(sec) && sec >= 0) {
-    return Math.ceil(sec * 1000);
+  if (raw) {
+    const trimmed = String(raw).trim();
+    const sec = Number(trimmed);
+    if (Number.isFinite(sec) && sec >= 0) {
+      return Math.ceil(sec * 1000);
+    }
+    const ts = Date.parse(trimmed);
+    if (Number.isFinite(ts)) {
+      return Math.max(0, ts - now());
+    }
   }
-  const ts = Date.parse(trimmed);
-  if (Number.isFinite(ts)) {
-    return Math.max(0, ts - now());
+  const msg = typeof source?.message === 'string' ? source.message : typeof source === 'string' ? source : '';
+  const msgMatch = msg.match(/try again in\s+([\d.]+)\s*(ms|s)\b/i);
+  if (msgMatch) {
+    const val = Number(msgMatch[1]);
+    if (Number.isFinite(val) && val >= 0) {
+      return msgMatch[2].toLowerCase() === 'ms' ? Math.ceil(val) : Math.ceil(val * 1000);
+    }
   }
   return defaultMs;
 }

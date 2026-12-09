@@ -165,8 +165,12 @@ async function invokeChat({
   try {
     return await client.chat.completions.create(params, reqOpts);
   } catch (err) {
-    // Some OpenAI-compatible endpoints reject response_format on specific models.
-    if (params.response_format && err?.status === 400 && /response_format/i.test(String(err?.message || ''))) {
+    // Some OpenAI-compatible endpoints (including Groq json_validate_failed) reject response_format on 400.
+    if (
+      params.response_format &&
+      err?.status === 400 &&
+      /response_format|validate json|json_validate_failed/i.test(String(err?.message || ''))
+    ) {
       delete params.response_format;
       return client.chat.completions.create(params, reqOpts);
     }

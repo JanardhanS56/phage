@@ -114,6 +114,7 @@ describe('LLM keypool & JSON helpers', () => {
     // Both keys had 2 tokens; mark groq#1 cooling down for 5s.
     const retryMs = parseRetryAfterMs({ headers: { 'retry-after': '5' } });
     expect(retryMs).toBe(5000);
+    expect(parseRetryAfterMs({ message: 'Rate limit reached. Please try again in 5.775s.' })).toBe(5775);
     pool.markCooldown('groq', 'groq#1', retryMs);
 
     const third = pool.acquireKey('groq');
@@ -586,5 +587,48 @@ describe('LLM router', () => {
 
     expect(res.data).toEqual({ ok: true, msg: 'fast' });
     expect(observed).toEqual([{ provider: 'groq', timeoutMs: 12_345, hasSignal: true }]);
+  });
+
+  it('retries without response_format when provider returns 400 Failed to validate JSON', async () => {
+    const db = createMockDb();
+    const keyPool = createKeyPool({
+      keysByProvider: { groq: ['gsk_json_fallback'] },
+      rpmByProvider: { groq: 10 },
+    });
+    const seenResponseFormats = [];
+    const clientFactory = () => ({
+      chat: {
+        completions: {
+          async create(params) {
+            seenResponseFormats.push(Boolean(params.response_format));
+            if (params.response_format) {
+              const err = new Error('400 Failed to validate JSON. Please adjust your prompt.');
+              err.status = 400;
+              throw err;
+            }
+            return {
+              choices: [{ message: { content: '```json\n{"ok": true, "msg": "recovered"}\n```' } }],
+              usage: { prompt_tokens: 10, completion_tokens: 10 },
+            };
+          },
+        },
+      },
+    });
+
+    const res = await complete({
+      role: 'operator',
+      user: 'Retry json_validate_failed',
+      schema: SimpleSchema,
+      llmConfig: TEST_LLM_CONFIG,
+      keyPool,
+      clientFactory,
+      db,
+      mock: false,
+      skipCache: true,
+      faultRate: 0,
+    });
+
+    expect(seenResponseFormats).toEqual([true, false]);
+    expect(res.data).toEqual({ ok: true, msg: 'recovered' });
   });
 });

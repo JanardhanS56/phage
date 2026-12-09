@@ -32,7 +32,7 @@ const InferredRequirementsSchema = z.object({
 });
 
 const INFER_PROMPT = [
-  'Infer testable browser QA requirements from this website site map.',
+  'Infer up to 12 concise, distinct, testable browser QA requirements from this website site map.',
   'Reply with ONE JSON object: {"requirements":[{"text":"...","section":"...","confidence":0.6}]}.',
   'Cover navigation links, visible headings, buttons/interactive controls, and forms/inputs observed in pages[].controls, pages[].ariaSnapshot, pages[].links, and forms[].',
   'Only state behaviours directly supported by observed controls and visible content; never write requirements asserting HTML <title> metadata strings.',
@@ -66,9 +66,10 @@ export function compactSiteMapForPlanner(siteMap = {}) {
       title: p.title || '',
       requiresAuth: Boolean(p.requiresAuth),
     };
-    if (p.ariaSnapshot) out.ariaSnapshot = String(p.ariaSnapshot).slice(0, 1000);
-    if (Array.isArray(p.controls) && p.controls.length > 0) out.controls = p.controls.slice(0, 40);
-    if (Array.isArray(p.links) && p.links.length > 0) out.links = p.links.slice(0, 15);
+    const hasControls = Array.isArray(p.controls) && p.controls.length > 0;
+    if (p.ariaSnapshot) out.ariaSnapshot = String(p.ariaSnapshot).slice(0, hasControls ? 400 : 800);
+    if (hasControls) out.controls = p.controls.slice(0, 25);
+    if (Array.isArray(p.links) && p.links.length > 0) out.links = p.links.slice(0, 10);
     return out;
   });
 
