@@ -459,6 +459,9 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(built.markdown).not.toContain('UltraSecretReportPassword99!');
     expect(built.html).not.toContain('UltraSecretReportPassword99!');
     expect(built.html).toContain('--yellow: #FFF3B0');
+    expect(built.markdown).toContain('## Website Bugs');
+    expect(built.markdown).toContain('## Accessibility Issues');
+    expect(built.html).toContain('Website Bugs (1)');
 
     const cfg = {
       maxPagesPerRun: 10,
