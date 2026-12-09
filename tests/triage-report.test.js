@@ -383,6 +383,49 @@ describe('Phase 10 – Triage, reports, and finding labelling', () => {
     expect(dedupedReport.screenshots[0].bytes).toBe(30414);
   });
 
+  it('suppresses redundant generic HTTP console errors and strips Playwright call logs from dead_link explanations', () => {
+    const deduped = dedupeFindings([
+      {
+        kind: 'passive',
+        detector: 'http_5xx',
+        severity: 'critical',
+        title: 'HTTP 500 on /report/roads',
+        explanation: 'Same-origin server error 500.',
+        pageUrl: 'https://app.example.test/report/roads',
+      },
+      {
+        kind: 'passive',
+        detector: 'console_error',
+        severity: 'major',
+        title: 'Console error: Failed to load resource: the server responded with a status of 500 ()',
+        explanation: 'Failed to load resource: the server responded with a status of 500 ()',
+        pageUrl: 'https://app.example.test/report/roads',
+      },
+      {
+        kind: 'passive',
+        detector: 'console_error',
+        severity: 'major',
+        title: 'Console error: Error: Rate limit exceeded',
+        explanation: 'Rate limit exceeded',
+        pageUrl: 'https://app.example.test/report/roads',
+      },
+      {
+        kind: 'passive',
+        detector: 'dead_link',
+        severity: 'major',
+        title: 'Dead internal link (unreachable): /report',
+        explanation: 'Internal link https://app.example.test/report failed: Timeout 5000ms exceeded.\nCall log:\n  - -> HEAD https://app.example.test/report\n  - user-agent: Mozilla/5.0',
+        pageUrl: 'https://app.example.test/track',
+      },
+    ]);
+
+    expect(deduped).toHaveLength(3);
+    expect(deduped.some((f) => f.title.includes('Failed to load resource'))).toBe(false);
+    expect(deduped.find((f) => f.detector === 'dead_link').explanation).toBe(
+      'Internal link https://app.example.test/report failed: Timeout 5000ms exceeded.',
+    );
+  });
+
   it('builds redacted JSON/MD/HTML reports and supports API downloads and UI labelling via PATCH /api/findings/:id', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'phage-report-'));
     cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));

@@ -113,6 +113,18 @@ export function attachDetectors(page, options = {}) {
       return;
     }
 
+    if (status === 429) {
+      findings.push({
+        kind: 'passive',
+        detector: 'rate_limit',
+        severity: 'info',
+        title: `Target site rate-limited requests (HTTP 429) on ${pathLabel}`,
+        explanation: `Same-origin HTTP 429 for ${req.method()} ${resUrl}. Automated checks may be throttled.`,
+        pageUrl: page.url(),
+      });
+      return;
+    }
+
     if (status >= 500) {
       findings.push({
         kind: 'passive',
@@ -247,12 +259,22 @@ async function checkDeadInternalLinks(
         }
 
         if (outcome.error) {
+          const cleanErr = String(outcome.error).split(/\r?\nCall log:/i)[0].trim();
           slots[idx] = {
             kind: 'passive',
             detector: 'dead_link',
             severity: 'major',
             title: `Dead internal link (unreachable): ${safePathname(href)}`,
-            explanation: `Internal link ${href} on ${pageUrl} failed: ${outcome.error}`,
+            explanation: `Internal link ${href} on ${pageUrl} failed: ${cleanErr}`,
+            pageUrl,
+          };
+        } else if (outcome.status === 429) {
+          slots[idx] = {
+            kind: 'passive',
+            detector: 'rate_limit',
+            severity: 'info',
+            title: `Target site rate-limited link check (HTTP 429): ${safePathname(href)}`,
+            explanation: `Internal link ${href} on ${pageUrl} returned HTTP 429.`,
             pageUrl,
           };
         } else if (outcome.status >= 400) {
