@@ -215,6 +215,11 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
   const authRole = options.authRole || 'user';
   let authAttempted = false;
   let initialObservation = null;
+  const sharedDetectorOptions = {
+    scannedScriptUrls: new Set(),
+    checkedLinks: new Map(),
+    ...(options.detectorOptions || {}),
+  };
 
   try {
     while (queue.length > 0 && visited.size < maxPages) {
@@ -348,7 +353,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
         }
       }
 
-      const pageFindings = options.noPassive ? [] : await collectFindings(page, options.detectorOptions);
+      const pageFindings = options.noPassive ? [] : await collectFindings(page, sharedDetectorOptions);
       if (botBlock.blocked) {
         const blockMsg = `Automated access was blocked at ${finalUrl} (${botBlock.reason}).`;
         pageFindings.push({

@@ -98,6 +98,7 @@ export async function scanPageSecrets(page, options = {}) {
 
   const findings = [];
   const seenUrls = new Set();
+  const sharedScanned = options.scannedScriptUrls instanceof Set ? options.scannedScriptUrls : null;
 
   for (let i = 0; i < scripts.length; i += 1) {
     const item = scripts[i];
@@ -123,8 +124,9 @@ export async function scanPageSecrets(page, options = {}) {
       }
       if (resolvedUrl.origin !== pageOrigin) continue;
       const href = resolvedUrl.toString();
-      if (seenUrls.has(href)) continue;
+      if (seenUrls.has(href) || sharedScanned?.has(href)) continue;
       seenUrls.add(href);
+      sharedScanned?.add(href);
 
       try {
         let body = null;
