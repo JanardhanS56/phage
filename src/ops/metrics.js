@@ -1,13 +1,11 @@
-import { getConfig } from '../config.js';
-import { getPool } from '../db/pool.js';
+import { getPool, hasDatabaseConfig } from '../db/pool.js';
 import { getKeyPool } from '../llm/keypool.js';
 import { getCircuitBreakerStatus } from '../llm/router.js';
 import { getQueueStatus } from '../server/queue.js';
 
 function isDbConfigured(db) {
   if (db) return true;
-  const cfg = getConfig();
-  return Boolean(String(process.env.TEST_DATABASE_URL || cfg.databaseUrl || '').trim());
+  return hasDatabaseConfig();
 }
 
 export function percentile(values = [], p = 50) {

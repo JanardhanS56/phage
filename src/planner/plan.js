@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { getConfig } from '../config.js';
+import { hasDatabaseConfig } from '../db/pool.js';
 import { redact } from '../db/redact.js';
 import { insertSpec, insertTestCase } from '../db/repo.js';
 import { complete } from '../llm/router.js';
@@ -54,8 +54,7 @@ function loadPlannerPrompt() {
 function canPersist({ runId, db }) {
   if (!runId) return false;
   if (db) return true;
-  const cfg = getConfig();
-  return Boolean(String(process.env.TEST_DATABASE_URL || cfg.databaseUrl || '').trim());
+  return hasDatabaseConfig();
 }
 
 export function compactSiteMapForPlanner(siteMap = {}) {
