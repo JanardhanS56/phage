@@ -38,14 +38,16 @@ export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
   );
   app.use(express.json({ limit: '2mb' }));
 
-  app.get('/healthz', (_req, res) => {
+  const healthHandler = (_req, res) => {
     res.status(200).json({
       ok: true,
       service: 'phage',
       uptimeSec: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     });
-  });
+  };
+  app.get('/healthz', healthHandler);
+  app.get('/api/health', healthHandler);
 
   const getCfg = () => routeDeps?.config || getConfig();
   registerAuthRoutes(app, { getCfg });
@@ -90,8 +92,9 @@ export function startServer(config = getConfig()) {
     void recoverStaleRuns();
   }
   const app = createApp();
-  const server = app.listen(config.port, () => {
-    logger.info('Phage server listening', safeConfigSummary(config));
+  const host = process.env.HOST || '0.0.0.0';
+  const server = app.listen(config.port, host, () => {
+    logger.info('Phage server listening', { ...safeConfigSummary(config), host });
   });
 
   let closing = false;
