@@ -7,6 +7,39 @@ const { Pool } = pg;
 
 let activePool = null;
 
+function isProductionEnv(env = process.env) {
+  return String(env?.NODE_ENV || '').trim().toLowerCase() === 'production';
+}
+
+function isTestEnv(env = process.env) {
+  return (
+    String(env?.NODE_ENV || '').trim().toLowerCase() === 'test' ||
+    Boolean(env?.VITEST)
+  );
+}
+
+function resolveDatabaseUrl(cfg, env = process.env) {
+  const resolvedCfg = cfg || getConfig();
+  const primaryUrl = String(
+    resolvedCfg.databaseUrl || buildDatabaseUrlFromPgEnv(env) || '',
+  ).trim();
+  const testUrl = isProductionEnv(env)
+    ? ''
+    : String(env?.TEST_DATABASE_URL || '').trim();
+
+  return isTestEnv(env) ? testUrl || primaryUrl : primaryUrl || testUrl;
+}
+
+/**
+ * Return true when a Postgres connection URL is configured for the current env.
+ * @param {{ databaseUrl?: string }} [cfg]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {boolean}
+ */
+export function hasDatabaseConfig(cfg, env = process.env) {
+  return Boolean(resolveDatabaseUrl(cfg, env));
+}
+
 /**
  * Resolve the Postgres connection string or throw a clear actionable error.
  * @param {string} [explicitUrl]
@@ -18,13 +51,7 @@ export function getDatabaseUrl(explicitUrl, cfg, env = process.env) {
   if (explicitUrl && String(explicitUrl).trim()) {
     return String(explicitUrl).trim();
   }
-  const resolvedCfg = cfg || getConfig();
-  const url = String(
-    env?.TEST_DATABASE_URL ||
-      resolvedCfg.databaseUrl ||
-      buildDatabaseUrlFromPgEnv(env) ||
-      '',
-  ).trim();
+  const url = resolveDatabaseUrl(cfg, env);
   if (!url) {
     throw new Error(
       'DATABASE_URL is missing. Set DATABASE_URL (or PGHOST/PGUSER/PGDATABASE) in .env or environment variables before connecting to Postgres.',

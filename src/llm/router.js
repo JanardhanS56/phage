@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConfig } from '../config.js';
+import { hasDatabaseConfig } from '../db/pool.js';
 import { redact } from '../db/redact.js';
 import { insertLlmCall } from '../db/repo.js';
 import { logger } from '../logger.js';
@@ -32,8 +33,7 @@ const CIRCUIT_OPEN_MS = 60_000;
 const circuitBreakers = new Map();
 
 function isDbAvailable() {
-  const cfg = getConfig();
-  return Boolean(String(process.env.TEST_DATABASE_URL || cfg.databaseUrl || '').trim());
+  return hasDatabaseConfig();
 }
 
 function getBreaker(provider) {

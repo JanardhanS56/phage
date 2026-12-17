@@ -203,3 +203,9 @@ Agent: append one entry per completed phase.
 - How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`25` test files, `100` tests passing offline).
 - New dependencies: None.
 - Known gaps: None.
+
+## Production Deploy Simulator Fix – DB Env Precedence & `/api/health` (2026-12-17)
+- Done: Updated `src/db/pool.js` (`getDatabaseUrl`, `hasDatabaseConfig`) to ignore `TEST_DATABASE_URL` when `NODE_ENV=production` and prefer `DATABASE_URL` / `PG*` over `TEST_DATABASE_URL` outside test runs so simulated `TEST_DATABASE_URL` values (`127.0.0.1:9999`) cannot hijack `npm run migrate` or runtime queries; replaced duplicated `TEST_DATABASE_URL` checks in `src/llm/cache.js`, `src/llm/router.js`, `src/ops/metrics.js`, and `src/planner/plan.js` with `hasDatabaseConfig()`. Added unauthenticated `GET /api/health` (aliased to `/healthz`, exempted in `src/security/passcode.js`) and explicit `HOST` (`0.0.0.0`) binding in `src/server/index.js`, with regression tests in `tests/db.test.js`, `tests/passcode.test.js`, and `tests/server.test.js`.
+- How to run: `$env:DATABASE_URL=' '; $env:LLM_MOCK='1'; npm test` (`25` test files, `102` tests passing offline); verify production migration guard with `$env:NODE_ENV='production'; $env:DATABASE_URL=' '; $env:TEST_DATABASE_URL='postgresql://sim:sim@127.0.0.1:9999/sim'; node src/db/migrate.js`.
+- New dependencies: None.
+- Known gaps: Re-run Infriqa Managed deploy on `main` to verify live container startup and `/api/health` probe.

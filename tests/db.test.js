@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetConfig } from '../src/config.js';
 import { migrate } from '../src/db/migrate.js';
-import { buildPoolConfig, getDatabaseUrl } from '../src/db/pool.js';
+import { buildPoolConfig, getDatabaseUrl, hasDatabaseConfig } from '../src/db/pool.js';
 import {
   resetVaultValuesProvider,
   setVaultValuesProvider,
@@ -107,6 +107,58 @@ describe('db/pool', () => {
       { PGHOST: 'db.infriqa.local', PGDATABASE: 'phage', PGUSER: 'admin' },
     );
     expect(explicit).toBe('postgresql://u:p@localhost:5432/explicit');
+  });
+
+  it('ignores TEST_DATABASE_URL in production and checks hasDatabaseConfig across modes', () => {
+    const prodEnvWithFakeTest = {
+      NODE_ENV: 'production',
+      TEST_DATABASE_URL: 'postgresql://sim:sim@127.0.0.1:9999/sim',
+    };
+    expect(() =>
+      getDatabaseUrl(undefined, { databaseUrl: '' }, prodEnvWithFakeTest),
+    ).toThrow(/DATABASE_URL is missing/);
+    expect(hasDatabaseConfig({ databaseUrl: '' }, prodEnvWithFakeTest)).toBe(false);
+
+    const prodWithRealUrl = getDatabaseUrl(
+      undefined,
+      { databaseUrl: 'postgresql://prod:pw@db.example.com:5432/phage' },
+      prodEnvWithFakeTest,
+    );
+    expect(prodWithRealUrl).toBe('postgresql://prod:pw@db.example.com:5432/phage');
+    expect(
+      hasDatabaseConfig(
+        { databaseUrl: 'postgresql://prod:pw@db.example.com:5432/phage' },
+        prodEnvWithFakeTest,
+      ),
+    ).toBe(true);
+
+    const prodWithPgEnv = getDatabaseUrl(
+      undefined,
+      { databaseUrl: '' },
+      {
+        ...prodEnvWithFakeTest,
+        PGHOST: 'pg.infriqa.internal',
+        PGDATABASE: 'phage',
+        PGUSER: 'admin',
+      },
+    );
+    expect(prodWithPgEnv).toBe('postgresql://admin@pg.infriqa.internal:5432/phage');
+
+    // Non-test CLI scripts prefer DATABASE_URL over TEST_DATABASE_URL, while test runs allow override.
+    expect(
+      getDatabaseUrl(
+        undefined,
+        { databaseUrl: 'postgresql://primary/db' },
+        { NODE_ENV: 'development', TEST_DATABASE_URL: 'postgresql://test/db' },
+      ),
+    ).toBe('postgresql://primary/db');
+    expect(
+      getDatabaseUrl(
+        undefined,
+        { databaseUrl: 'postgresql://primary/db' },
+        { NODE_ENV: 'test', TEST_DATABASE_URL: 'postgresql://test/db' },
+      ),
+    ).toBe('postgresql://test/db');
   });
 
   it('enables SSL for Neon URLs and disables SSL for localhost', () => {

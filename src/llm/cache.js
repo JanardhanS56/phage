@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getConfig } from '../config.js';
+import { hasDatabaseConfig } from '../db/pool.js';
 import { redact } from '../db/redact.js';
 import { getLlmCache, setLlmCache } from '../db/repo.js';
 import { logger } from '../logger.js';
@@ -7,8 +7,7 @@ import { logger } from '../logger.js';
 const memoryCache = new Map();
 
 function isDbAvailable() {
-  const cfg = getConfig();
-  return Boolean(String(process.env.TEST_DATABASE_URL || cfg.databaseUrl || '').trim());
+  return hasDatabaseConfig();
 }
 
 /**

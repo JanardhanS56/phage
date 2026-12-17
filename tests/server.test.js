@@ -222,4 +222,33 @@ describe('server/routes', () => {
     expect(artRes.status).toBe(200);
     expect(await artRes.text()).toBe('PNGDATA');
   });
+
+  it('exposes unauthenticated /healthz and /api/health endpoints even when ACCESS_PASSCODE is set', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'phage-health-'));
+    const app = createApp({
+      routeDeps: {
+        db: createApiDb(tmpDir),
+        config: {
+          maxPagesPerRun: 40,
+          artifactsDir: tmpDir,
+          accessPasscode: 'secret-passcode',
+          appSecret: 'secret-hmac',
+          allowPrivateTargets: false,
+          rateLimitRunsPerHour: 10,
+        },
+      },
+    });
+    const { server, baseUrl } = await startTestServer(app);
+    cleanups.push(
+      () => new Promise((r) => server.close(r)),
+      () => fs.rm(tmpDir, { recursive: true, force: true }),
+    );
+
+    for (const healthPath of ['/healthz', '/api/health']) {
+      const res = await fetch(`${baseUrl}${healthPath}`);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body).toMatchObject({ ok: true, service: 'phage' });
+    }
+  });
 });
