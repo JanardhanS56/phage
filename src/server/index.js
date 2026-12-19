@@ -28,9 +28,13 @@ export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
   app.set('trust proxy', 1);
   app.use(
     helmet({
+      frameguard: false,
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'frame-ancestors': ["'self'", 'https://infriqa.ai', 'https://*.infriqa.ai'],
+          'script-src': ["'self'", 'https://static.cloudflareinsights.com'],
+          'connect-src': ["'self'", 'https://cloudflareinsights.com'],
           'upgrade-insecure-requests': null,
         },
       },
