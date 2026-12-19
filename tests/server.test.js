@@ -249,6 +249,9 @@ describe('server/routes', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body).toMatchObject({ ok: true, service: 'phage' });
+      const csp = res.headers.get('content-security-policy') || '';
+      expect(csp).toContain("frame-ancestors 'self' https://infriqa.ai https://*.infriqa.ai");
+      expect(res.headers.get('x-frame-options')).toBeNull();
     }
   });
 });
