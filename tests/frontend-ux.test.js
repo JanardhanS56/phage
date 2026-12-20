@@ -90,7 +90,7 @@ function createFrontendMockDb(runId, runningRunId = 'f0000000-0000-4000-8000-000
       run_id: runId,
       test_result_id: null,
       kind: 'passive',
-      detector: 'a11y',
+      detector: 'axe',
       severity: 'minor',
       title: 'Missing alt text on hero image',
       explanation: 'img element lacks alt attribute.',
@@ -383,6 +383,11 @@ describe('Frontend Design System, Responsive Layout, UX, and Accessibility', () 
     expect(await page.locator('#system-banner').isVisible()).toBe(true);
     expect(await page.locator('#system-banner').textContent()).toContain('No LLM API keys');
 
+    // Empty submit shows inline #url-error without duplicating in #form-error
+    await page.click('#submit-btn');
+    expect(await page.locator('#url-error').isVisible()).toBe(true);
+    expect(await page.locator('#form-error').isVisible()).toBe(false);
+
     await page.fill('#url', 'not-a-valid-url');
     await page.locator('#url').blur();
     expect(await page.locator('#url-error').isVisible()).toBe(true);
@@ -400,7 +405,7 @@ describe('Frontend Design System, Responsive Layout, UX, and Accessibility', () 
     expect(await page.locator('#spec-files-summary').isVisible()).toBe(true);
     expect(await page.locator('#spec-files-summary').textContent()).toContain('1 file(s) selected');
 
-    // 2. History search and status filters
+    // 2. History search, status filters, humanized mode label, and Replay action
     await page.goto(`${baseUrl}/history.html`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#runs-tbody tr');
     expect(await page.locator('#runs-tbody tr').count()).toBe(3);
@@ -413,8 +418,20 @@ describe('Frontend Design System, Responsive Layout, UX, and Accessibility', () 
     await page.selectOption('#history-status', 'done');
     expect(await page.locator('#runs-tbody tr').count()).toBe(1);
     expect(await page.locator('#runs-tbody').textContent()).toContain('https://example.test/shop');
+    expect(await page.locator('#runs-tbody').textContent()).toContain('Spec-Guided');
+    expect(await page.locator('#runs-tbody .replay-btn').count()).toBe(1);
 
-    // 3. Run page Escape key closes ask_user modal (debug=1 enables test-ask button)
+    // 3. Report page displays A11y KPI & 1-click quick-label pills
+    await page.goto(`${baseUrl}/report.html?id=${harness.runId}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#kpi-a11y');
+    expect(await page.locator('#kpi-a11y').textContent()).toBe('1');
+    expect(await page.locator('.quick-label-btn').count()).toBeGreaterThan(0);
+
+    // 4. Run page hides test-ask without debug=1, shows phase stepper, and Escape closes ask_user modal
+    await page.goto(`${baseUrl}/run.html?id=${runningRunId}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#phase-stepper');
+    expect(await page.locator('#test-ask-btn').isVisible()).toBe(false);
+
     await page.goto(`${baseUrl}/run.html?id=${runningRunId}&debug=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#test-ask-btn');
     await page.click('#test-ask-btn');

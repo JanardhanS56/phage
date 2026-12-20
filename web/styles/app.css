@@ -173,6 +173,23 @@ select {
   padding: var(--space-4);
 }
 
+.login-shell {
+  max-width: 480px;
+  margin: var(--space-4) auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -229,7 +246,7 @@ select {
 
 /* Forms & Inline Validation */
 .field {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .field-row {
@@ -275,17 +292,40 @@ select {
 }
 
 .textarea {
-  min-height: 110px;
+  min-height: 92px;
   resize: vertical;
   font-family: var(--font-mono);
   font-size: 0.88rem;
 }
 
+.input-file {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.input-file::file-selector-button {
+  min-height: 32px;
+  margin-right: 10px;
+  padding: 4px 12px;
+  border: var(--border);
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--yellow);
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.input-file::file-selector-button:hover {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
 .checkbox-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 8px;
+  margin-bottom: var(--space-4);
 }
 
 .checkbox-item {
@@ -293,7 +333,7 @@ select {
   align-items: flex-start;
   gap: 10px;
   min-height: var(--touch-min);
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--yellow-soft);
   border: var(--border);
   border-radius: var(--radius);

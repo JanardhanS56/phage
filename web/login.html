@@ -18,7 +18,7 @@
       </div>
     </header>
 
-    <main id="main-content" class="page-shell" tabindex="-1">
+    <main id="main-content" class="page-shell login-shell" tabindex="-1">
       <div class="page-header">
         <div>
           <h1 class="page-title">Access Passcode</h1>
@@ -29,6 +29,16 @@
       <div id="login-error" class="banner hidden" role="alert"></div>
 
       <form id="login-form" class="card" novalidate>
+        <input
+          type="text"
+          name="username"
+          autocomplete="username"
+          value="phage-user"
+          class="sr-only"
+          tabindex="-1"
+          aria-hidden="true"
+          readonly
+        />
         <div class="field">
           <label class="label" for="passcode">Passcode</label>
           <input

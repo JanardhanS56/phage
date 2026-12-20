@@ -104,7 +104,6 @@ form.addEventListener('submit', async (event) => {
 
   const urlError = validateUrlField();
   if (urlError) {
-    showError(urlError);
     urlInput.focus();
     return;
   }

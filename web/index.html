@@ -53,7 +53,7 @@
             <div class="field">
               <label class="label" for="specFiles">Upload spec files (optional)</label>
               <input
-                class="input"
+                class="input input-file"
                 id="specFiles"
                 name="specFiles"
                 type="file"
@@ -86,7 +86,7 @@
               name="notes"
               type="text"
               maxlength="500"
-              placeholder="Focus areas, test account hints (no passwords here)"
+              placeholder="Focus areas or test hints (no passwords)"
             />
           </div>
 
@@ -114,9 +114,9 @@
           <section class="card-soft">
             <h2 class="card-title">How Phage runs</h2>
             <ol class="muted-list">
-              <li>Deterministic browser inspection runs first (snapshots, passive checks).</li>
-              <li>Live events stream over SSE and persist to Postgres for refresh recovery.</li>
-              <li>Credentials entered in <span class="mono">ask_user</span> prompts stay in memory only.</li>
+              <li>Deterministic site exploration runs first (ARIA snapshots &amp; passive checks).</li>
+              <li>Live progress streams in real time with full session recovery on refresh.</li>
+              <li>Credentials entered during interactive prompts stay strictly in memory.</li>
             </ol>
           </section>
 
@@ -124,8 +124,8 @@
             <h2 class="card-title">Safety defaults</h2>
             <ul class="muted-list">
               <li>Same-origin navigation only.</li>
-              <li>Destructive buttons require confirmation unless enabled.</li>
-              <li>All logs and DB writes pass through <span class="mono">redact()</span>.</li>
+              <li>Destructive actions require confirmation unless enabled.</li>
+              <li>Secrets and tokens are automatically masked from all logs and reports.</li>
             </ul>
           </section>
         </aside>
