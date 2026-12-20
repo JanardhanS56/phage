@@ -785,6 +785,9 @@ select {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--paper);
   border: var(--border);
   border-radius: 6px;
 }
@@ -855,7 +858,7 @@ select {
   }
 
   .report-kpis {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   }
 
   .screenshots-grid {

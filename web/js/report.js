@@ -1,8 +1,11 @@
 import {
   escapeHtml,
+  formatDurationMs,
+  formatModeLabel,
   ICONS,
   mountHeader,
   renderStatusBadge,
+  stripAnsi,
 } from './common.js';
 
 mountHeader('report');
@@ -22,6 +25,7 @@ const dlHtmlEl = document.getElementById('dl-html');
 const kpiPagesEl = document.getElementById('kpi-pages');
 const kpiTestsEl = document.getElementById('kpi-tests');
 const kpiFindingsEl = document.getElementById('kpi-findings');
+const kpiA11yEl = document.getElementById('kpi-a11y');
 const kpiHealsEl = document.getElementById('kpi-heals');
 const kpiCallsEl = document.getElementById('kpi-calls');
 const kpiTokensEl = document.getElementById('kpi-tokens');
@@ -56,9 +60,27 @@ function statusIconFor(status) {
   return ICONS.warning;
 }
 
+function cleanReportText(value) {
+  return stripAnsi(String(value || '').split(/\r?\nCall log:/i)[0]).trim();
+}
+
+function formatScreenshotCaption(rawPath) {
+  const base = String(rawPath || '').replaceAll('\\', '/').split('/').pop() || 'screenshot.png';
+  const m = base.match(/^fail-(.+)-step-(\d+)-attempt-(\d+)\.png$/i);
+  if (m) return `${m[1]} · step ${m[2]} (attempt ${m[3]})`;
+  const mFirst = base.match(/^fail-(.+)-step-(\d+)\.png$/i);
+  if (mFirst) return `${mFirst[1]} · step ${mFirst[2]}`;
+  return base;
+}
+
 function renderFindingCard(f) {
+  const safeId = escapeHtml(f.id);
   const labelOptions = LABELS.map(
     (l) => `<option value="${l.value}" ${f.humanLabel === l.value ? 'selected' : ''}>${l.text}</option>`,
+  ).join('');
+  const quickPills = LABELS.map(
+    (l) =>
+      `<button class="chip quick-label-btn" type="button" data-label="${l.value}" aria-pressed="${String(f.humanLabel === l.value)}">${l.text}</button>`,
   ).join('');
 
   const currentLabelBadge = f.humanLabel
@@ -66,7 +88,7 @@ function renderFindingCard(f) {
     : `<span class="status-badge">${ICONS.info}<span>Unlabelled</span></span>`;
 
   return `
-    <article class="card-soft finding-card" data-finding-id="${escapeHtml(f.id)}">
+    <article class="card-soft finding-card" data-finding-id="${safeId}">
       <div class="run-bar-compact">
         <div class="run-actions">
           <span class="status-badge">${statusIconFor(f.severity)}<span>${escapeHtml(f.severity)} · ${escapeHtml(f.kind)}</span></span>
@@ -75,15 +97,18 @@ function renderFindingCard(f) {
         </div>
         <div class="finding-label-badge">${currentLabelBadge}</div>
       </div>
-      <h3 class="finding-title">${escapeHtml(f.title)}</h3>
+      <h3 class="finding-title">${escapeHtml(cleanReportText(f.title))}</h3>
       ${f.pageUrl ? `<div class="mono hint">Page: ${escapeHtml(f.pageUrl)}</div>` : ''}
-      ${f.explanation ? `<p class="finding-desc">${escapeHtml(String(f.explanation).split(/\r?\nCall log:/i)[0].trim())}</p>` : ''}
-      <form class="finding-label-form" data-finding-id="${escapeHtml(f.id)}">
-        <select class="input input-sm finding-label-select" aria-label="Label finding">
+      ${f.explanation ? `<p class="finding-desc">${escapeHtml(cleanReportText(f.explanation))}</p>` : ''}
+      <div class="chips" role="group" aria-label="Quick verdict">${quickPills}</div>
+      <form class="finding-label-form" data-finding-id="${safeId}">
+        <select id="label-select-${safeId}" name="humanLabel" class="input input-sm finding-label-select" aria-label="Label finding">
           <option value="">-- Select verdict --</option>
           ${labelOptions}
         </select>
         <input
+          id="label-note-${safeId}"
+          name="humanNote"
           class="input input-sm finding-note-input"
           type="text"
           placeholder="Optional note..."
@@ -97,45 +122,60 @@ function renderFindingCard(f) {
   `;
 }
 
+async function saveFindingLabel(form, humanLabel) {
+  const findingId = form.dataset.findingId;
+  const select = form.querySelector('.finding-label-select');
+  const noteInput = form.querySelector('.finding-note-input');
+  const statusEl = form.querySelector('.finding-save-status');
+  const card = form.closest('.finding-card');
+  const badgeWrap = card?.querySelector('.finding-label-badge');
+
+  if (!humanLabel) {
+    statusEl.textContent = 'Choose a label first';
+    return;
+  }
+  if (select) select.value = humanLabel;
+  card?.querySelectorAll('.quick-label-btn').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.label === humanLabel));
+  });
+
+  statusEl.textContent = 'Saving...';
+  try {
+    const res = await fetch(`/api/findings/${encodeURIComponent(findingId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        humanLabel,
+        humanNote: noteInput?.value?.trim() || null,
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      statusEl.textContent = body.error || `Error (${res.status})`;
+      return;
+    }
+    if (badgeWrap) {
+      badgeWrap.innerHTML = `<span class="status-badge status-badge--dark">${ICONS.done}<span>Label: ${escapeHtml(humanLabel)}</span></span>`;
+    }
+    statusEl.textContent = 'Saved';
+  } catch (err) {
+    statusEl.textContent = err?.message || 'Save failed';
+  }
+}
+
 function bindLabelForms(root = document) {
-  root.querySelectorAll('.finding-label-form').forEach((form) => {
+  root.querySelectorAll('.finding-card').forEach((card) => {
+    const form = card.querySelector('.finding-label-form');
+    if (!form) return;
+    card.querySelectorAll('.quick-label-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        saveFindingLabel(form, btn.dataset.label || '');
+      });
+    });
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const findingId = form.dataset.findingId;
       const select = form.querySelector('.finding-label-select');
-      const noteInput = form.querySelector('.finding-note-input');
-      const statusEl = form.querySelector('.finding-save-status');
-      const card = form.closest('.finding-card');
-      const badgeWrap = card?.querySelector('.finding-label-badge');
-
-      const humanLabel = select?.value;
-      if (!humanLabel) {
-        statusEl.textContent = 'Choose a label first';
-        return;
-      }
-
-      statusEl.textContent = 'Saving...';
-      try {
-        const res = await fetch(`/api/findings/${encodeURIComponent(findingId)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            humanLabel,
-            humanNote: noteInput?.value?.trim() || null,
-          }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          statusEl.textContent = body.error || `Error (${res.status})`;
-          return;
-        }
-        if (badgeWrap) {
-          badgeWrap.innerHTML = `<span class="status-badge status-badge--dark">${ICONS.done}<span>Label: ${escapeHtml(humanLabel)}</span></span>`;
-        }
-        statusEl.textContent = 'Saved';
-      } catch (err) {
-        statusEl.textContent = err?.message || 'Save failed';
-      }
+      await saveFindingLabel(form, select?.value || '');
     });
   });
 }
@@ -162,7 +202,7 @@ function renderReport(report) {
   const { run, summary, findings, requirementCoverage, tests, screenshots, cost } = report;
 
   urlEl.textContent = run.url;
-  metaLineEl.textContent = `Run ID: ${run.id} · Mode: ${run.mode}${run.replayOf ? ` (replay of ${run.replayOf})` : ''}`;
+  metaLineEl.textContent = `Run ID: ${run.id} · Mode: ${formatModeLabel(run.mode)}${run.replayOf ? ` (replay of ${run.replayOf})` : ''}`;
   statusBadgeEl.innerHTML = renderStatusBadge(run.status);
 
   openLiveRunEl.href = `/run.html?id=${encodeURIComponent(run.id)}`;
@@ -176,6 +216,7 @@ function renderReport(report) {
   kpiPagesEl.textContent = String(summary.pagesVisited ?? 0);
   kpiTestsEl.textContent = `${summary.passed ?? 0}/${summary.testsTotal ?? 0}`;
   kpiFindingsEl.textContent = String(bugs.length);
+  if (kpiA11yEl) kpiA11yEl.textContent = String(accessibility.length);
   kpiHealsEl.textContent = String(summary.heals ?? 0);
   kpiCallsEl.textContent = String(cost.totalCalls ?? 0);
   kpiTokensEl.textContent = String(cost.totalTokens ?? 0);
@@ -242,10 +283,10 @@ function renderReport(report) {
         <td class="mono">${escapeHtml(t.category || '-')}</td>
         <td><span class="status-badge">${statusIconFor(t.status)}<span>${escapeHtml(t.status)}</span></span></td>
         <td class="mono">${t.heals ?? 0}</td>
-        <td class="mono">${t.durationMs !== null && t.durationMs !== undefined ? `${t.durationMs}ms` : '-'}</td>
+        <td class="mono">${t.durationMs !== null && t.durationMs !== undefined ? escapeHtml(formatDurationMs(t.durationMs)) : '-'}</td>
         <td class="mono">
           ${t.screenshotUrl ? `<a href="${escapeHtml(t.screenshotUrl)}" target="_blank" rel="noopener">Screenshot</a> ` : ''}
-          ${escapeHtml(t.error || '-')}
+          ${escapeHtml(cleanReportText(t.error) || '-')}
         </td>
       </tr>`,
       )
@@ -256,15 +297,16 @@ function renderReport(report) {
     screenshotsGridEl.innerHTML = '<p class="mono">No screenshots recorded.</p>';
   } else {
     screenshotsGridEl.innerHTML = screenshots
-      .map(
-        (s) => `
+      .map((s) => {
+        const caption = formatScreenshotCaption(s.path);
+        return `
       <figure class="shot-card">
         <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">
-          <img src="${escapeHtml(s.url)}" alt="${escapeHtml(s.path)}" loading="lazy" />
+          <img src="${escapeHtml(s.url)}" alt="${escapeHtml(caption)}" width="1366" height="768" />
         </a>
-        <figcaption class="mono hint">${escapeHtml(s.path)}</figcaption>
-      </figure>`,
-      )
+        <figcaption class="mono hint">${escapeHtml(caption)}</figcaption>
+      </figure>`;
+      })
       .join('');
   }
 }
