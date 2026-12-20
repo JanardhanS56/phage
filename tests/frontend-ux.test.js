@@ -414,8 +414,8 @@ describe('Frontend Design System, Responsive Layout, UX, and Accessibility', () 
     expect(await page.locator('#runs-tbody tr').count()).toBe(1);
     expect(await page.locator('#runs-tbody').textContent()).toContain('https://example.test/shop');
 
-    // 3. Run page Escape key closes ask_user modal
-    await page.goto(`${baseUrl}/run.html?id=${runningRunId}`, { waitUntil: 'domcontentloaded' });
+    // 3. Run page Escape key closes ask_user modal (debug=1 enables test-ask button)
+    await page.goto(`${baseUrl}/run.html?id=${runningRunId}&debug=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#test-ask-btn');
     await page.click('#test-ask-btn');
     await page.waitForSelector('#ask-modal:not(.hidden)');

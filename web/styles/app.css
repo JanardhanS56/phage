@@ -451,6 +451,46 @@ select {
   gap: 8px;
 }
 
+.btn.is-pending {
+  opacity: 0.6;
+}
+
+.phase-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--space-4);
+}
+
+.phase-step {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border: var(--border);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.65;
+}
+
+.phase-step.is-done {
+  background: var(--yellow-deep);
+  opacity: 1;
+}
+
+.phase-step.is-current {
+  background: var(--ink);
+  color: var(--yellow);
+  opacity: 1;
+}
+
+.snapshot-details {
+  margin-top: 10px;
+}
+
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
