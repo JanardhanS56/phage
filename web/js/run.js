@@ -2,16 +2,19 @@ import {
   escapeHtml,
   eventIcon,
   formatDuration,
+  formatModeLabel,
   formatTime,
   ICONS,
   mountHeader,
   renderStatusBadge,
+  stripAnsi,
 } from './common.js';
 
 mountHeader('run');
 
 const params = new URLSearchParams(window.location.search);
 const runId = params.get('id');
+const debugMode = params.get('debug') === '1';
 
 const errorBanner = document.getElementById('run-error');
 const runUrlEl = document.getElementById('run-url');
@@ -25,7 +28,13 @@ const streamStateEl = document.getElementById('stream-state');
 const logConsoleEl = document.getElementById('log-console');
 const screenshotFrameEl = document.getElementById('screenshot-frame');
 const observationCaptionEl = document.getElementById('observation-caption');
+const snapshotDetailsEl = document.getElementById('snapshot-details');
 const snapshotExcerptEl = document.getElementById('snapshot-excerpt');
+const phaseStepperEl = document.getElementById('phase-stepper');
+
+if (testAskBtn && debugMode) {
+  testAskBtn.classList.remove('hidden');
+}
 
 const pinnedAskEl = document.getElementById('pinned-ask');
 const pinnedAskTextEl = document.getElementById('pinned-ask-text');
@@ -72,18 +81,62 @@ function matchesFilter(evt, filter) {
   return true;
 }
 
+let runStatsSnapshot = null;
+let currentPhase = 'INTAKE';
+const PHASE_ORDER = ['INTAKE', 'EXPLORE', 'PLAN', 'EXECUTE', 'TRIAGE', 'REPORT', 'DONE'];
+
+function cleanUiError(text) {
+  return stripAnsi(String(text || ''))
+    .replace(/\s*\(org_[a-zA-Z0-9]+\)/g, '')
+    .replace(/\borg_[a-zA-Z0-9]+\b/g, 'org_[redacted]')
+    .trim();
+}
+
 function summarizePayload(evt) {
   const p = evt.payload || {};
   if (evt.type === 'status') {
-    return [p.state, p.message].filter(Boolean).join(': ') || 'status update';
+    return cleanUiError([p.state, p.message].filter(Boolean).join(': ')) || 'status update';
   }
-  if (evt.type === 'intent') return p.text || p.url || 'planning next step';
-  if (evt.type === 'action') return `${p.action || 'act'} ${p.url || ''}`.trim();
-  if (evt.type === 'observation') return `${p.title || 'Page'} (${p.url || ''})`;
+  if (evt.type === 'intent') return cleanUiError(p.text || p.url || 'Planning next step');
+  if (evt.type === 'action') return cleanUiError(`${p.action || 'act'} ${p.url || ''}`.trim());
+  if (evt.type === 'observation') {
+    if (p.kind === 'form_discovered') {
+      const formTitle = p.form?.action || p.form?.id || 'form';
+      return `Discovered ${formTitle} on ${p.url || ''}`.trim();
+    }
+    const label = p.title && p.title !== 'Untitled' ? p.title : 'Page';
+    return `${label} (${p.url || ''})`;
+  }
+  if (evt.type === 'llm_call') {
+    const model = [p.provider, p.model].filter(Boolean).join('/');
+    const tok = Number(p.tokens ?? (Number(p.promptTokens || 0) + Number(p.completionTokens || 0)));
+    const statusText = p.ok
+      ? `${p.cacheHit ? 'cache hit' : 'ok'}${tok ? ` · ${tok} tok` : ''}${p.latencyMs ? ` · ${p.latencyMs}ms` : ''}`
+      : `failed: ${cleanUiError(p.error || p.status || 'error').slice(0, 120)}`;
+    return `${p.role || 'llm'} (${model || 'model'}): ${statusText}`;
+  }
+  if (evt.type === 'test_start') {
+    return `Running ${p.testId || 'test'}: ${p.title || ''}`.trim();
+  }
+  if (evt.type === 'test_pass') {
+    const dur = p.durationMs !== undefined ? ` (${p.durationMs}ms)` : '';
+    const healNote = p.heals ? ` · ${p.heals} heal(s)` : '';
+    return `PASS ${p.testId || ''}: ${p.title || ''}${dur}${healNote}`.trim();
+  }
+  if (evt.type === 'test_fail') {
+    const errText = cleanUiError(String(p.error || '').split(/\r?\nCall log:/i)[0]);
+    return `FAIL ${p.testId || ''}: ${p.title || ''} — ${errText.slice(0, 160)}`.trim();
+  }
+  if (evt.type === 'heal') {
+    return `Healed ${p.testId || ''} step ${p.stepIndex ?? ''}`.trim();
+  }
+  if (evt.type === 'finding') {
+    return `[${p.severity || 'info'}] ${p.title || p.detector || 'Finding'}`;
+  }
   if (evt.type === 'ask_user') return `[${p.kind || 'info'}] ${p.question || 'Input requested'}`;
   if (evt.type === 'done') return `Run ${p.status || 'done'}`;
-  if (evt.type === 'error') return p.message || 'Error';
-  return JSON.stringify(p);
+  if (evt.type === 'error' || evt.type === 'warning') return cleanUiError(p.message || evt.type);
+  return cleanUiError(JSON.stringify(p));
 }
 
 function renderLog() {
@@ -118,18 +171,54 @@ function renderLog() {
 }
 
 function updateStats() {
-  statEventsEl.textContent = String(allEvents.length);
-  statActionsEl.textContent = String(allEvents.filter((e) => e.type === 'action').length);
+  statEventsEl.textContent = String(Math.max(allEvents.length, Number(runStatsSnapshot?.events || 0)));
+
+  const actionCount = allEvents.reduce((sum, e) => {
+    if (e.type === 'action') return sum + 1;
+    if (e.type === 'test_pass' || e.type === 'test_fail') {
+      return sum + Math.max(1, Number(e.payload?.stepsCount || 0));
+    }
+    if (e.type === 'observation' && e.payload?.kind === 'page_visited') return sum + 1;
+    return sum;
+  }, 0);
+  statActionsEl.textContent = String(actionCount);
+
   const llmCalls = allEvents.filter((e) => e.type === 'llm_call');
-  statLlmEl.textContent = String(llmCalls.length);
-  const totalTokens = llmCalls.reduce(
-    (sum, e) => sum + Number(e.payload?.tokens || 0),
-    0,
-  );
-  statTokensEl.textContent = String(totalTokens);
+  statLlmEl.textContent = String(Math.max(llmCalls.length, Number(runStatsSnapshot?.llm_calls || 0)));
+
+  const eventTokens = llmCalls.reduce((sum, e) => {
+    const p = e.payload || {};
+    const t = p.tokens !== undefined
+      ? Number(p.tokens || 0)
+      : Number(p.promptTokens || 0) + Number(p.completionTokens || 0);
+    return sum + (Number.isFinite(t) ? t : 0);
+  }, 0);
+  statTokensEl.textContent = String(Math.max(eventTokens, Number(runStatsSnapshot?.tokens || 0)));
+
   if (currentRun) {
     statElapsedEl.textContent = formatDuration(currentRun.started_at || currentRun.created_at, currentRun.finished_at);
   }
+}
+
+function updatePhaseStepper(phase) {
+  if (!phaseStepperEl) return;
+  const normalized = String(phase || 'INTAKE').toUpperCase();
+  const idx = PHASE_ORDER.indexOf(normalized);
+  if (idx === -1) return;
+  currentPhase = normalized;
+  phaseStepperEl.querySelectorAll('.phase-step').forEach((stepEl) => {
+    const stepPhase = stepEl.dataset.phase;
+    const stepIdx = PHASE_ORDER.indexOf(stepPhase);
+    const isDone = normalized === 'DONE' ? stepIdx <= idx : stepIdx < idx;
+    const isCurrent = normalized !== 'DONE' && stepIdx === idx;
+    stepEl.classList.toggle('is-done', isDone);
+    stepEl.classList.toggle('is-current', isCurrent);
+    if (isCurrent) {
+      stepEl.setAttribute('aria-current', 'step');
+    } else {
+      stepEl.removeAttribute('aria-current');
+    }
+  });
 }
 
 function updateObservation(payload) {
@@ -138,11 +227,20 @@ function updateObservation(payload) {
     screenshotFrameEl.innerHTML = `<img src="${escapeHtml(payload.screenshotUrl)}" alt="Latest captured screenshot" />`;
   }
   if (payload.title || payload.url) {
-    observationCaptionEl.textContent = `${payload.title || 'Untitled'} — ${payload.url || ''}`;
+    let fallbackTitle = 'Page';
+    if (!payload.title && payload.url) {
+      try {
+        fallbackTitle = new URL(payload.url).hostname || 'Page';
+      } catch {
+        fallbackTitle = 'Page';
+      }
+    }
+    const label = payload.title || fallbackTitle;
+    observationCaptionEl.textContent = payload.url ? `${label} — ${payload.url}` : label;
   }
   if (payload.snapshotExcerpt) {
     snapshotExcerptEl.textContent = payload.snapshotExcerpt;
-    snapshotExcerptEl.classList.remove('hidden');
+    if (snapshotDetailsEl) snapshotDetailsEl.classList.remove('hidden');
   }
 }
 
@@ -152,6 +250,16 @@ function updateStatusUi(status) {
   statusBadgeEl.innerHTML = renderStatusBadge(status);
   const terminal = ['done', 'failed', 'cancelled'].includes(status);
   cancelBtn.disabled = terminal;
+  if (reportLinkEl) {
+    reportLinkEl.classList.toggle('is-pending', !terminal);
+    reportLinkEl.textContent = terminal ? 'Report' : 'Report (Pending)';
+    if (terminal) {
+      reportLinkEl.removeAttribute('aria-disabled');
+    } else {
+      reportLinkEl.setAttribute('aria-disabled', 'true');
+    }
+  }
+  if (status === 'done') updatePhaseStepper('DONE');
 }
 
 function openAskModal(ask) {
@@ -200,6 +308,12 @@ function ingestEvent(evt) {
 
   if (evt.type === 'observation') {
     updateObservation(evt.payload);
+  } else if (evt.type === 'test_fail' && evt.payload?.screenshotUrl) {
+    updateObservation({
+      screenshotUrl: evt.payload.screenshotUrl,
+      title: `Failure capture (${evt.payload.testId || 'test'})`,
+      url: currentRun?.url || '',
+    });
   } else if (evt.type === 'ask_user') {
     updateStatusUi('waiting_user');
     openAskModal({
@@ -224,6 +338,9 @@ function ingestEvent(evt) {
       clearBanner();
       if (!currentPendingAsk) updateStatusUi('running');
       streamStateEl.textContent = 'Stream live';
+      if (PHASE_ORDER.includes(evt.payload?.state)) {
+        updatePhaseStepper(evt.payload.state);
+      }
     } else if (evt.payload?.state === 'CANCELLED') {
       updateStatusUi('cancelled');
     }
@@ -257,6 +374,7 @@ async function loadRun() {
   }
 
   currentRun = data.run;
+  runStatsSnapshot = data.stats || null;
   runUrlEl.textContent = currentRun.url;
   runIdLineEl.textContent = `Run ID: ${currentRun.id}`;
   if (reportLinkEl) {
@@ -267,7 +385,8 @@ async function loadRun() {
     diagnosticsLinkEl.href = `/api/runs/${encodeURIComponent(currentRun.id)}/diagnostics?download=1`;
     diagnosticsLinkEl.classList.remove('hidden');
   }
-  statModeEl.textContent = currentRun.mode;
+  statModeEl.textContent = formatModeLabel(currentRun.mode);
+  updatePhaseStepper(currentRun.status === 'done' ? 'DONE' : currentPhase);
   updateStatusUi(currentRun.status);
 
   const shot = (data.artifacts || []).find((a) => a.kind === 'screenshot');

@@ -8,6 +8,8 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PUBLIC_PATHS = new Set([
   '/healthz',
   '/api/health',
+  '/favicon.ico',
+  '/favicon.svg',
   '/login.html',
   '/api/auth/login',
   '/api/auth/logout',

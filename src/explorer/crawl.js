@@ -395,6 +395,7 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
       };
       pages.push(pageRecord);
 
+      let emittedPageVisited = false;
       if (options.captureInitialScreenshot && !initialObservation && runId && db) {
         try {
           const shot = await captureScreenshot(page, {
@@ -411,16 +412,26 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
             {
               type: 'observation',
               role: 'explorer',
-              payload: {
-                url: finalUrl,
-                title: snapshot.title,
-                snapshotExcerpt: String(pageRecord.ariaSnapshot || '').slice(0, 2000),
-                ...(artifact?.id ? { artifactId: artifact.id, screenshotUrl: `/api/artifacts/${artifact.id}` } : {}),
-              },
+              payload: redact(
+                {
+                  kind: 'page_visited',
+                  url: finalUrl,
+                  title: snapshot.title,
+                  depth: item.depth,
+                  refsCount: snapshot.refs.length,
+                  formsCount: meta.forms.length,
+                  linksCount: meta.links.length,
+                  requiresAuth: loginCheck.isLoginWall,
+                  snapshotExcerpt: String(pageRecord.ariaSnapshot || '').slice(0, 2000),
+                  ...(artifact?.id ? { artifactId: artifact.id, screenshotUrl: `/api/artifacts/${artifact.id}` } : {}),
+                },
+                vault.listValues(),
+              ),
             },
             { db },
           );
           initialObservation = { finalUrl, title: snapshot.title, artifact };
+          emittedPageVisited = true;
         } catch {
           // fallback to captureInitialObservation in orchestrator if screenshot fails
         }
@@ -442,27 +453,29 @@ export async function crawlSite(contextOrBrowser, startUrl, options = {}) {
           db,
         );
 
-        await emit(
-          runId,
-          {
-            type: 'observation',
-            role: 'explorer',
-            payload: redact(
-              {
-                kind: 'page_visited',
-                url: finalUrl,
-                title: snapshot.title,
-                depth: item.depth,
-                refsCount: snapshot.refs.length,
-                formsCount: meta.forms.length,
-                linksCount: meta.links.length,
-                requiresAuth: loginCheck.isLoginWall,
-              },
-              vault.listValues(),
-            ),
-          },
-          { db },
-        );
+        if (!emittedPageVisited) {
+          await emit(
+            runId,
+            {
+              type: 'observation',
+              role: 'explorer',
+              payload: redact(
+                {
+                  kind: 'page_visited',
+                  url: finalUrl,
+                  title: snapshot.title,
+                  depth: item.depth,
+                  refsCount: snapshot.refs.length,
+                  formsCount: meta.forms.length,
+                  linksCount: meta.links.length,
+                  requiresAuth: loginCheck.isLoginWall,
+                },
+                vault.listValues(),
+              ),
+            },
+            { db },
+          );
+        }
 
         for (const form of meta.forms) {
           await emit(

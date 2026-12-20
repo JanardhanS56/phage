@@ -16,6 +16,19 @@ import { registerRoutes } from './routes.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, '../../web');
 
+const PHAGE_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <rect width="36" height="36" rx="8" fill="#111111"/>
+  <g fill="none" stroke="#FFF3B0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="18,4 26,8.5 26,16.5 18,21 10,16.5 10,8.5"/>
+    <line x1="18" y1="21" x2="18" y2="28"/>
+    <line x1="13" y1="28" x2="23" y2="28"/>
+    <polyline points="15,28 9,32 5,31"/>
+    <polyline points="21,28 27,32 31,31"/>
+    <polyline points="13,28 7,25 4,27"/>
+    <polyline points="23,28 29,25 32,27"/>
+  </g>
+</svg>`;
+
 setRedactor(redact);
 
 /**
@@ -52,6 +65,14 @@ export function createApp({ webDir = WEB_DIR, routeDeps } = {}) {
   };
   app.get('/healthz', healthHandler);
   app.get('/api/health', healthHandler);
+
+  const faviconHandler = (_req, res) => {
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.status(200).send(PHAGE_FAVICON_SVG);
+  };
+  app.get('/favicon.ico', faviconHandler);
+  app.get('/favicon.svg', faviconHandler);
 
   const getCfg = () => routeDeps?.config || getConfig();
   registerAuthRoutes(app, { getCfg });

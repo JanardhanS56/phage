@@ -104,6 +104,33 @@ export function formatTime(iso) {
   return d.toLocaleTimeString([], { hour12: false });
 }
 
+export function stripAnsi(str) {
+  return String(str ?? '')
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+    .replace(/\\u001b\[[0-9;]*[A-Za-z]/gi, '')
+    .replace(/\[(?:2|22)m/g, '');
+}
+
+export function formatDurationMs(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num) || num < 0) return '0s';
+  if (num < 1000) return `${Math.round(num)}ms`;
+  const sec = Math.round(num / 1000);
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s === 0 ? `${m}m` : `${m}m ${s}s`;
+}
+
+export function formatModeLabel(mode) {
+  const key = String(mode || '').toLowerCase();
+  if (key === 'exploratory_nospec') return 'Exploratory';
+  if (key === 'full') return 'Spec-Guided';
+  if (key === 'replay') return 'Replay';
+  if (key === 'explore_only') return 'Explore Only';
+  return mode || '--';
+}
+
 export function formatDuration(startedAt, finishedAt) {
   if (!startedAt) return '0s';
   const start = new Date(startedAt).getTime();

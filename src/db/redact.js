@@ -50,8 +50,10 @@ function collectSecrets(extraSecrets) {
   return [...new Set(all)].sort((a, b) => b.length - a.length);
 }
 
+const ANSI_ESCAPE_RE = /\x1b\[[0-9;]*[A-Za-z]|\\u001b\[[0-9;]*[A-Za-z]/gi;
+
 function redactString(input, secretPatterns) {
-  let out = input;
+  let out = input.replace(ANSI_ESCAPE_RE, '');
   for (const pattern of secretPatterns) {
     out = out.replace(pattern, '[REDACTED]');
   }

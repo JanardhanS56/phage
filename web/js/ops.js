@@ -1,5 +1,7 @@
 import {
   escapeHtml,
+  formatDurationMs,
+  formatModeLabel,
   ICONS,
   mountHeader,
   renderStatusBadge,
@@ -81,7 +83,7 @@ function renderHealth(health = {}) {
 function renderOpsSummary(s) {
   const pct = Math.round((s.runs?.successRate ?? 1) * 100);
   successEl.textContent = `${pct}%`;
-  latencyEl.textContent = `${s.runs?.durationP50Ms ?? 0}ms / ${s.runs?.durationP95Ms ?? 0}ms`;
+  latencyEl.textContent = `${formatDurationMs(s.runs?.durationP50Ms ?? 0)} / ${formatDurationMs(s.runs?.durationP95Ms ?? 0)}`;
   cacheEl.textContent = `${Math.round((s.llm?.cacheHitRate ?? 0) * 100)}%`;
   count429El.textContent = String(s.llm?.rateLimit429Count ?? 0);
   queueEl.textContent = `${s.queue?.queuedCount ?? 0} / ${s.queue?.activeCount ?? 0}`;
@@ -129,7 +131,7 @@ function renderOpsSummary(s) {
           (r) => `
       <tr>
         <td>${renderStatusBadge(r.status)}</td>
-        <td class="mono">${escapeHtml(r.mode)}</td>
+        <td class="mono">${escapeHtml(formatModeLabel(r.mode))}</td>
         <td class="mono">${escapeHtml(r.createdAt ? new Date(r.createdAt).toLocaleString() : '--')}</td>
         <td>
           <div class="run-actions">

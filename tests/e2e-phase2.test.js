@@ -190,7 +190,10 @@ describe('Phase 2 UI & server end-to-end', () => {
     await page.reload();
     await page.waitForFunction(() => document.body.innerText.includes('observation'), null, { timeout: 8000 });
 
-    // ask_user modal works via test-ask button
+    // Debug ask_user trigger is hidden by default and enabled via ?debug=1
+    expect(await page.locator('#test-ask-btn').isVisible()).toBe(false);
+    await page.goto(`${page.url()}&debug=1`);
+    await page.waitForSelector('#test-ask-btn');
     await page.click('#test-ask-btn');
     await page.waitForSelector('#ask-modal:not(.hidden)', { timeout: 8000 });
     await page.fill('#ask-fields input', 'Confirmed from UI');

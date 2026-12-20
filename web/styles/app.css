@@ -173,6 +173,23 @@ select {
   padding: var(--space-4);
 }
 
+.login-shell {
+  max-width: 480px;
+  margin: var(--space-4) auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -229,7 +246,7 @@ select {
 
 /* Forms & Inline Validation */
 .field {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .field-row {
@@ -275,17 +292,40 @@ select {
 }
 
 .textarea {
-  min-height: 110px;
+  min-height: 92px;
   resize: vertical;
   font-family: var(--font-mono);
   font-size: 0.88rem;
 }
 
+.input-file {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.input-file::file-selector-button {
+  min-height: 32px;
+  margin-right: 10px;
+  padding: 4px 12px;
+  border: var(--border);
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--yellow);
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.input-file::file-selector-button:hover {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
 .checkbox-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 18px;
+  gap: 8px;
+  margin-bottom: var(--space-4);
 }
 
 .checkbox-item {
@@ -293,7 +333,7 @@ select {
   align-items: flex-start;
   gap: 10px;
   min-height: var(--touch-min);
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--yellow-soft);
   border: var(--border);
   border-radius: var(--radius);
@@ -449,6 +489,46 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.btn.is-pending {
+  opacity: 0.6;
+}
+
+.phase-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--space-4);
+}
+
+.phase-step {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border: var(--border);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.65;
+}
+
+.phase-step.is-done {
+  background: var(--yellow-deep);
+  opacity: 1;
+}
+
+.phase-step.is-current {
+  background: var(--ink);
+  color: var(--yellow);
+  opacity: 1;
+}
+
+.snapshot-details {
+  margin-top: 10px;
 }
 
 .filter-bar {
@@ -745,6 +825,9 @@ select {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--paper);
   border: var(--border);
   border-radius: 6px;
 }
@@ -815,7 +898,7 @@ select {
   }
 
   .report-kpis {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   }
 
   .screenshots-grid {

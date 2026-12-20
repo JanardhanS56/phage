@@ -91,4 +91,13 @@ describe('db/redact', () => {
     expect(out.date.toISOString()).toBe('2026-12-07T00:00:00.000Z');
     expect(out.buf).toBe('[Buffer 6 bytes]');
   });
+
+  it('strips ANSI escape sequences from strings and error messages', () => {
+    const out = redact({
+      msg: '\x1b[2mwaiting for locator\x1b[22m',
+      escaped: 'Call log: \\u001b[2m- navigating\\u001b[22m',
+    });
+    expect(out.msg).toBe('waiting for locator');
+    expect(out.escaped).toBe('Call log: - navigating');
+  });
 });
