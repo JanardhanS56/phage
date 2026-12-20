@@ -76,31 +76,29 @@
         </div>
       </section>
 
-      <div class="grid-new-run">
-        <section class="card" aria-label="Runs per day">
-          <h2 class="card-title">Runs per Day</h2>
-          <div class="table-wrap" tabindex="0">
-            <table class="table">
-              <thead><tr><th>Date</th><th>Runs</th></tr></thead>
-              <tbody id="ops-daily-tbody">
-                <tr><td colspan="2" class="mono">Loading...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <section class="card" aria-label="Recent runs diagnostics">
+        <h2 class="card-title">Recent Runs &amp; Diagnostics</h2>
+        <div class="table-wrap" tabindex="0">
+          <table class="table">
+            <thead><tr><th>Status</th><th>Mode</th><th>Created</th><th>Bundle</th></tr></thead>
+            <tbody id="ops-runs-tbody">
+              <tr><td colspan="4" class="mono">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-        <section class="card" aria-label="Recent runs diagnostics">
-          <h2 class="card-title">Recent Runs &amp; Diagnostics</h2>
-          <div class="table-wrap" tabindex="0">
-            <table class="table">
-              <thead><tr><th>Status</th><th>Mode</th><th>Created</th><th>Bundle</th></tr></thead>
-              <tbody id="ops-runs-tbody">
-                <tr><td colspan="4" class="mono">Loading...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+      <section class="card" aria-label="Runs per day">
+        <h2 class="card-title">Runs per Day</h2>
+        <div class="table-wrap" tabindex="0">
+          <table class="table">
+            <thead><tr><th>Date</th><th>Runs</th></tr></thead>
+            <tbody id="ops-daily-tbody">
+              <tr><td colspan="2" class="mono">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
 
     <script type="module" src="/js/ops.js"></script>

@@ -1,6 +1,7 @@
 import {
   escapeHtml,
   formatDuration,
+  formatModeLabel,
   ICONS,
   mountHeader,
   renderStatusBadge,
@@ -36,7 +37,7 @@ function renderRunsTable() {
   const filtered = cachedRuns.filter((run) => {
     if (statusFilter && String(run.status || '').toLowerCase() !== statusFilter) return false;
     if (query) {
-      const hay = `${run.url || ''} ${run.mode || ''} ${run.id || ''}`.toLowerCase();
+      const hay = `${run.url || ''} ${run.mode || ''} ${formatModeLabel(run.mode)} ${run.id || ''}`.toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
@@ -57,17 +58,24 @@ function renderRunsTable() {
   tbody.innerHTML = filtered
     .map((run) => {
       const rerunUrl = `/?url=${encodeURIComponent(run.url)}`;
+      const isDone = String(run.status || '').toLowerCase() === 'done';
+      const reportClass = isDone ? 'btn btn-sm' : 'btn btn-secondary btn-sm';
+      const openClass = isDone ? 'btn btn-secondary btn-sm' : 'btn btn-sm';
+      const replayBtn = isDone
+        ? `<button class="btn btn-secondary btn-sm replay-btn" type="button" data-run-id="${escapeHtml(run.id)}" data-url="${escapeHtml(run.url)}">Replay</button>`
+        : '';
       return `
         <tr>
           <td>${renderStatusBadge(run.status)}</td>
           <td class="mono">${escapeHtml(run.url)}</td>
-          <td class="mono">${escapeHtml(run.mode)}</td>
+          <td class="mono">${escapeHtml(formatModeLabel(run.mode))}</td>
           <td class="mono">${escapeHtml(formatCreated(run.created_at))}</td>
           <td class="mono">${escapeHtml(formatDuration(run.started_at || run.created_at, run.finished_at))}</td>
           <td>
             <div class="run-actions">
-              <a class="btn btn-sm" href="/run.html?id=${encodeURIComponent(run.id)}">Open</a>
-              <a class="btn btn-secondary btn-sm" href="/report.html?id=${encodeURIComponent(run.id)}">Report</a>
+              <a class="${reportClass}" href="/report.html?id=${encodeURIComponent(run.id)}">Report</a>
+              <a class="${openClass}" href="/run.html?id=${encodeURIComponent(run.id)}">Open</a>
+              ${replayBtn}
               <a class="btn btn-secondary btn-sm" href="${rerunUrl}">Re-run</a>
             </div>
           </td>
@@ -75,6 +83,35 @@ function renderRunsTable() {
       `;
     })
     .join('');
+
+  tbody.querySelectorAll('.replay-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const replayOf = btn.dataset.runId;
+      const url = btn.dataset.url;
+      if (!replayOf || !url) return;
+      btn.disabled = true;
+      btn.textContent = 'Starting...';
+      try {
+        const res = await fetch('/api/runs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, replay_of: replayOf, authorization_confirmed: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.error || `Replay failed (${res.status})`);
+          btn.disabled = false;
+          btn.textContent = 'Replay';
+          return;
+        }
+        window.location.href = `/run.html?id=${encodeURIComponent(data.run.id)}`;
+      } catch (err) {
+        showError(err?.message || 'Network error while starting replay');
+        btn.disabled = false;
+        btn.textContent = 'Replay';
+      }
+    });
+  });
 }
 
 async function loadRuns() {
