@@ -15,6 +15,8 @@ async function startApp(cfg) {
   app.use(createPasscodeMiddleware({ getCfg: () => cfg }));
   app.get('/healthz', (_req, res) => res.json({ ok: true }));
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.get('/favicon.ico', (_req, res) => res.type('image/svg+xml').send('<svg/>'));
+  app.get('/favicon.svg', (_req, res) => res.type('image/svg+xml').send('<svg/>'));
   app.get('/', (_req, res) => res.send('home'));
   app.get('/api/runs', (_req, res) => res.json({ runs: [] }));
 
@@ -63,6 +65,8 @@ describe('security/passcode', () => {
 
     expect((await fetch(`${baseUrl}/healthz`)).status).toBe(200);
     expect((await fetch(`${baseUrl}/api/health`)).status).toBe(200);
+    expect((await fetch(`${baseUrl}/favicon.ico`, { redirect: 'manual' })).status).toBe(200);
+    expect((await fetch(`${baseUrl}/favicon.svg`, { redirect: 'manual' })).status).toBe(200);
 
     const uiRes = await fetch(`${baseUrl}/`, { redirect: 'manual' });
     expect(uiRes.status).toBe(302);

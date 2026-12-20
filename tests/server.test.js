@@ -253,5 +253,11 @@ describe('server/routes', () => {
       expect(csp).toContain("frame-ancestors 'self' https://infriqa.ai https://*.infriqa.ai");
       expect(res.headers.get('x-frame-options')).toBeNull();
     }
+
+    for (const iconPath of ['/favicon.ico', '/favicon.svg']) {
+      const iconRes = await fetch(`${baseUrl}${iconPath}`, { redirect: 'manual' });
+      expect(iconRes.status).toBe(200);
+      expect(iconRes.headers.get('content-type')).toContain('image/svg+xml');
+    }
   });
 });
