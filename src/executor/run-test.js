@@ -308,7 +308,17 @@ export async function runTestCase({
     if (db && runId) {
       await emit(
         runId,
-        { type: 'test_pass', role: 'executor', payload: { testId, title: testCase.title, durationMs, heals } },
+        {
+          type: 'test_pass',
+          role: 'executor',
+          payload: {
+            testId,
+            title: testCase.title,
+            durationMs,
+            heals,
+            stepsCount: Array.isArray(testCase.steps) ? testCase.steps.length : 0,
+          },
+        },
         { db },
       );
     }
@@ -371,6 +381,7 @@ export async function runTestCase({
             failedStep,
             error: errorMsg,
             heals,
+            stepsCount: Array.isArray(testCase.steps) ? testCase.steps.length : 0,
             ...(ev.screenshotUrl ? { screenshotUrl: ev.screenshotUrl } : {}),
           },
         },
